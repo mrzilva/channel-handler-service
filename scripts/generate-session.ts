@@ -7,7 +7,8 @@
 
 import { TelegramClient } from 'telegram';
 import { StringSession } from 'telegram/sessions';
-import input from 'input';
+import * as readline from 'readline/promises';
+import { stdin as input, stdout as output } from 'process';
 import dotenv from 'dotenv';
 import fs from 'fs/promises';
 import path from 'path';
@@ -32,6 +33,9 @@ async function generateSession() {
   console.log(`   API Hash: ${apiHash.substring(0, 8)}...`);
   console.log('');
 
+  // Create readline interface for user input
+  const rl = readline.createInterface({ input, output });
+
   // Create client with empty session
   const session = new StringSession('');
   const client = new TelegramClient(
@@ -47,15 +51,15 @@ async function generateSession() {
     // Start client and authenticate
     await client.start({
       phoneNumber: async () => {
-        const phone = await input.text('📞 Enter your phone number (with country code): ');
+        const phone = await rl.question('📞 Enter your phone number (with country code): ');
         return phone.trim();
       },
       password: async () => {
-        const password = await input.text('🔑 Enter your 2FA password (if enabled): ');
+        const password = await rl.question('🔑 Enter your 2FA password (if enabled): ');
         return password;
       },
       phoneCode: async () => {
-        const code = await input.text('💬 Enter the code you received: ');
+        const code = await rl.question('💬 Enter the code you received: ');
         return code.trim();
       },
       onError: (err) => {
@@ -93,10 +97,13 @@ async function generateSession() {
     console.log('   3. Keep session.txt secure and never commit it to git');
     console.log('   4. You can now start the Channel Handler Service');
 
+    // Clean up
+    rl.close();
     await client.disconnect();
     process.exit(0);
   } catch (error: any) {
     console.error('\n❌ Failed to generate session:', error.message);
+    rl.close();
     process.exit(1);
   }
 }

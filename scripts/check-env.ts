@@ -9,6 +9,11 @@
 import dotenv from 'dotenv';
 import path from 'path';
 import fs from 'fs';
+import { fileURLToPath } from 'url';
+
+// Get __dirname equivalent for ES modules
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 // Load .env file
 const envPath = path.resolve(__dirname, '../.env');
@@ -22,6 +27,7 @@ const REQUIRED_VARS = [
   { key: 'PROJECT_ID', type: 'string', description: 'GraphQL project ID' },
   { key: 'API_ENDPOINT', type: 'string', description: 'Public GraphQL endpoint' },
   { key: 'API_SYSTEM_ENDPOINT', type: 'string', description: 'System GraphQL endpoint' },
+  { key: 'ADMIN_USER_IDS', type: 'string', description: 'Comma-separated list of admin user IDs' },
   { key: 'TELEGRAM_API_ID', type: 'number', description: 'Telegram API ID from my.telegram.org' },
   { key: 'TELEGRAM_API_HASH', type: 'string', description: 'Telegram API Hash from my.telegram.org' }
 ];

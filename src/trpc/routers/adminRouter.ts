@@ -10,6 +10,7 @@ import { getDatabase } from '../../database/init';
 import { channelStore } from '../../services/channelStore';
 import { mtprotoClient } from '../../mtproto/client';
 import logger from '../../utils/logger';
+import { channelRepo } from '../../database/repositories/channelRepo';
 
 export const adminRouter = router({
   /**
@@ -55,7 +56,6 @@ export const adminRouter = router({
         const channelInfo = joinResult.channelInfo;
 
         // Save to database using repository pattern
-        const { channelRepo } = await import('../../database/repositories/channelRepo');
         await channelRepo.addChannel(
           channelId,
           input.inviteLink,
