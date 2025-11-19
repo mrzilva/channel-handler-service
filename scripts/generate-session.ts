@@ -6,7 +6,7 @@
  */
 
 import { TelegramClient } from 'telegram';
-import { StringSession } from 'telegram/sessions';
+import { StringSession } from 'telegram/sessions/index.js';
 import * as readline from 'readline/promises';
 import { stdin as input, stdout as output } from 'process';
 import dotenv from 'dotenv';
