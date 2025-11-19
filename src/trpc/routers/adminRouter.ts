@@ -1,0 +1,269 @@
+/**
+ * Admin Router
+ * Procedures for managing the public channel list
+ */
+
+import { z } from 'zod';
+import { router, protectedProcedure } from '../trpc';
+import { TRPCError } from '@trpc/server';
+import { getDatabase } from '../../database/init';
+import { channelStore } from '../../services/channelStore';
+import { mtprotoClient } from '../../mtproto/client';
+import logger from '../../utils/logger';
+
+export const adminRouter = router({
+  /**
+   * Add a new channel to public list
+   */
+  addChannel: protectedProcedure
+    .input(z.object({
+      inviteLink: z.string(),
+      displayName: z.string(),
+      description: z.string().optional(),
+      promoted: z.boolean().optional()
+    }))
+    .mutation(async ({ input, ctx }) => {
+      try {
+        // Verify admin permission
+        if (!ctx.isAdmin) {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: 'Admin permission required. User is not in admin list.'
+          });
+        }
+
+        // Check if MTProto client is connected
+        if (!mtprotoClient.isConnected()) {
+          throw new TRPCError({
+            code: 'PRECONDITION_FAILED',
+            message: 'MTProto client not connected. Please initialize the Telegram session first.'
+          });
+        }
+
+        // Join channel via MTProto
+        logger.info('Attempting to join channel', { inviteLink: input.inviteLink });
+        const joinResult = await mtprotoClient.joinChannel(input.inviteLink);
+
+        if (!joinResult.success) {
+          throw new TRPCError({
+            code: 'INTERNAL_SERVER_ERROR',
+            message: `Failed to join channel: ${joinResult.error}`
+          });
+        }
+
+        const channelId = joinResult.channelId;
+        const channelInfo = joinResult.channelInfo;
+
+        // Save to database using repository pattern
+        const { channelRepo } = await import('../../database/repositories/channelRepo');
+        await channelRepo.addChannel(
+          channelId,
+          input.inviteLink,
+          input.displayName || channelInfo?.title || 'Unknown Channel',
+          input.promoted || false,
+          input.description,
+          ctx.userId || 'admin'
+        );
+
+        // Get the newly added channel and update memory store efficiently
+        const newChannel = await channelRepo.getChannel(channelId);
+        if (newChannel) {
+          await channelStore.addChannel({
+            id: 0, // Will be set by the store if needed
+            channelId: newChannel.channelId,
+            inviteLink: newChannel.inviteLink,
+            displayName: newChannel.displayName,
+            description: newChannel.description || null,
+            isActive: newChannel.isActive,
+            addedAt: newChannel.addedAt ? newChannel.addedAt.getTime() : Date.now(),
+            addedBy: ctx.userId || 'admin',
+            promoted: newChannel.promoted
+          });
+        }
+
+        logger.info(`Admin added and joined channel: ${input.displayName}`, {
+          channelId,
+          telegramTitle: channelInfo?.title
+        });
+
+        return {
+          success: true,
+          channelId,
+          message: `Channel "${input.displayName}" added and joined successfully`,
+          channelInfo: channelInfo ? {
+            id: channelInfo.id,
+            title: channelInfo.title,
+            username: channelInfo.username,
+            participantCount: channelInfo.participantCount
+          } : undefined
+        };
+      } catch (error) {
+        logger.error('Failed to add channel', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Failed to add channel'
+        });
+      }
+    }),
+
+  /**
+   * Remove channel from public list
+   */
+  removeChannel: protectedProcedure
+    .input(z.object({
+      channelId: z.string()
+    }))
+    .mutation(async ({ input, ctx }) => {
+      try {
+        // Verify admin permission
+        if (!ctx.isAdmin) {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: 'Admin permission required. User is not in admin list.'
+          });
+        }
+
+        // Use repository pattern for database operation
+        const { channelRepo } = await import('../../database/repositories/channelRepo');
+        await channelRepo.removeChannel(input.channelId);
+
+        // Remove from memory store
+        channelStore.removeChannel(input.channelId);
+
+        logger.info(`Admin removed channel: ${input.channelId}`);
+
+        return {
+          success: true,
+          message: 'Channel removed successfully'
+        };
+      } catch (error) {
+        logger.error('Failed to remove channel', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Failed to remove channel'
+        });
+      }
+    }),
+
+  /**
+   * Toggle channel active status
+   */
+  toggleChannel: protectedProcedure
+    .input(z.object({
+      channelId: z.string(),
+      isActive: z.boolean()
+    }))
+    .mutation(async ({ input, ctx }) => {
+      try {
+        // Verify admin permission
+        if (!ctx.isAdmin) {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: 'Admin permission required. User is not in admin list.'
+          });
+        }
+
+        // Use repository pattern for database operation
+        const { channelRepo } = await import('../../database/repositories/channelRepo');
+        await channelRepo.toggleChannelStatus(input.channelId, input.isActive);
+
+        // Update memory store efficiently
+        if (input.isActive) {
+          // If activating, fetch and add to memory
+          const channel = await channelRepo.getChannel(input.channelId);
+          if (channel) {
+            await channelStore.addChannel({
+              id: 0,
+              channelId: channel.channelId,
+              inviteLink: channel.inviteLink,
+              displayName: channel.displayName,
+              description: channel.description || null,
+              isActive: channel.isActive,
+              addedAt: channel.addedAt ? channel.addedAt.getTime() : Date.now(),
+              addedBy: 'admin',
+              promoted: channel.promoted
+            });
+          }
+        } else {
+          // If deactivating, remove from memory
+          channelStore.removeChannel(input.channelId);
+        }
+
+        logger.info(`Admin toggled channel: ${input.channelId}`, { isActive: input.isActive });
+
+        return {
+          success: true,
+          message: `Channel ${input.isActive ? 'enabled' : 'disabled'} successfully`
+        };
+      } catch (error) {
+        logger.error('Failed to toggle channel', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Failed to toggle channel'
+        });
+      }
+    }),
+
+  /**
+   * List all channels with stats and pagination
+   */
+  listChannels: protectedProcedure
+    .input(z.object({
+      page: z.number().min(1).default(1),
+      limit: z.number().min(1).max(100).default(20)
+    }).optional())
+    .query(async ({ ctx, input }) => {
+      try {
+        // Verify admin permission
+        if (!ctx.isAdmin) {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: 'Admin permission required. User is not in admin list.'
+          });
+        }
+
+        const page = input?.page || 1;
+        const limit = input?.limit || 20;
+        const offset = (page - 1) * limit;
+
+        const db = getDatabase();
+
+        // Get total count
+        const countResult = await db.get(`
+          SELECT COUNT(DISTINCT channel_id) as total
+          FROM channels
+        `) as unknown as { total: number } | undefined;
+        const totalCount = countResult?.total || 0;
+        const totalPages = Math.ceil(totalCount / limit);
+
+        // Get paginated channels with stats
+        const channels = await db.all(`
+          SELECT
+            c.*,
+            COUNT(DISTINCT tc.task_id) as task_count
+          FROM channels c
+          LEFT JOIN task_channels tc ON c.channel_id = tc.channel_id
+          GROUP BY c.channel_id
+          ORDER BY c.added_at DESC
+          LIMIT ? OFFSET ?
+        `, [limit, offset]);
+
+        return {
+          success: true,
+          channels,
+          pagination: {
+            page,
+            limit,
+            totalCount,
+            totalPages
+          }
+        };
+      } catch (error) {
+        logger.error('Failed to list channels', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Failed to list channels'
+        });
+      }
+    })
+});

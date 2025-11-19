@@ -1,0 +1,413 @@
+/**
+ * Task Router
+ * tRPC procedures for managing user tasks
+ */
+
+import { z } from 'zod';
+import { router, protectedProcedure } from '../trpc';
+import { TRPCError } from '@trpc/server';
+import type { Router } from '@trpc/server';
+import { taskRepo } from '../../database/repositories/taskRepo';
+import logger from '../../utils/logger';
+
+// Validation schema for task settings
+const taskSettingsSchema = z.object({
+  autobuyAmount: z.number().min(0.01).default(0.1),
+  maxMcap: z.number().optional(),
+  minMcap: z.number().optional(),
+  maxLp: z.number().optional(),
+  minLp: z.number().optional(),
+  slippage: z.number().min(0.1).max(100).default(15),
+  priorityFee: z.number().min(0).default(0.001),
+  antiDuplicate: z.boolean().default(true),
+  maxBuysPerToken: z.number().min(1).max(10).default(1)
+});
+export const taskRouter: Router<any> = router({
+  /**
+   * Create a new task
+   */
+  create: protectedProcedure
+    .input(z.object({
+      taskName: z.string().min(1).max(100),
+      settings: taskSettingsSchema,
+      channelIds: z.array(z.string()).optional()
+    }))
+    .mutation(async ({ input, ctx }) => {
+      try {
+        if (!ctx.userId) {
+          throw new TRPCError({
+            code: 'UNAUTHORIZED',
+            message: 'User ID is required'
+          });
+        }
+
+        const taskId = await taskRepo.createTask(
+          ctx.userId,
+          input.taskName,
+          input.settings,
+          input.channelIds || []
+        );
+
+        logger.info('Task created', { taskId, userId: ctx.userId, taskName: input.taskName });
+
+        return {
+          success: true,
+          taskId,
+          message: 'Task created successfully'
+        };
+      } catch (error) {
+        logger.error('Failed to create task', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Failed to create task'
+        });
+      }
+    }),
+
+  /**
+   * List user's tasks with pagination
+   */
+  list: protectedProcedure
+    .input(z.object({
+      page: z.number().min(1).default(1),
+      limit: z.number().min(1).max(100).default(10)
+    }).optional())
+    .query(async ({ ctx, input }) => {
+      try {
+        if (!ctx.userId) {
+          throw new TRPCError({
+            code: 'UNAUTHORIZED',
+            message: 'User ID is required'
+          });
+        }
+
+        const page = input?.page || 1;
+        const limit = input?.limit || 10;
+        const offset = (page - 1) * limit;
+
+        // Get all tasks to calculate total
+        const allTasks = await taskRepo.getUserTasks(ctx.userId);
+        const totalCount = allTasks.length;
+        const totalPages = Math.ceil(totalCount / limit);
+
+        // Slice for pagination
+        const tasks = allTasks.slice(offset, offset + limit);
+
+        return {
+          success: true,
+          tasks,
+          pagination: {
+            page,
+            limit,
+            totalCount,
+            totalPages
+          }
+        };
+      } catch (error) {
+        logger.error('Failed to list tasks', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Failed to list tasks'
+        });
+      }
+    }),
+
+  /**
+   * Get a specific task with details
+   */
+  get: protectedProcedure
+    .input(z.object({
+      taskId: z.number()
+    }))
+    .query(async ({ input, ctx }) => {
+      try {
+        const task = await taskRepo.getTask(input.taskId);
+
+        if (!task) {
+          throw new TRPCError({
+            code: 'NOT_FOUND',
+            message: 'Task not found'
+          });
+        }
+
+        // Verify ownership
+        if (task.userId !== ctx.userId) {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: 'You do not have access to this task'
+          });
+        }
+
+        return {
+          success: true,
+          task
+        };
+      } catch (error) {
+        if (error instanceof TRPCError && (error.code === 'NOT_FOUND' || error.code === 'FORBIDDEN')) {
+          throw error;
+        }
+        logger.error('Failed to get task', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Failed to get task'
+        });
+      }
+    }),
+
+  /**
+   * Update task settings
+   */
+  update: protectedProcedure
+    .input(z.object({
+      taskId: z.number(),
+      taskName: z.string().min(1).max(100).optional(),
+      isActive: z.boolean().optional(),
+      settings: taskSettingsSchema.partial().optional()
+    }))
+    .mutation(async ({ input, ctx }) => {
+      try {
+        // Verify ownership
+        const task = await taskRepo.getTask(input.taskId);
+        if (!task || task.userId !== ctx.userId) {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: 'You do not have access to this task'
+          });
+        }
+
+        await taskRepo.updateTask(input.taskId, {
+          taskName: input.taskName,
+          isActive: input.isActive,
+          settings: input.settings
+        });
+
+        logger.info('Task updated', { taskId: input.taskId, userId: ctx.userId });
+
+        return {
+          success: true,
+          message: 'Task updated successfully'
+        };
+      } catch (error) {
+        if (error instanceof TRPCError && error.code === 'FORBIDDEN') {
+          throw error;
+        }
+        logger.error('Failed to update task', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Failed to update task'
+        });
+      }
+    }),
+
+  /**
+   * Delete a task
+   */
+  delete: protectedProcedure
+    .input(z.object({
+      taskId: z.number()
+    }))
+    .mutation(async ({ input, ctx }) => {
+      try {
+        // Verify ownership
+        const task = await taskRepo.getTask(input.taskId);
+        if (!task || task.userId !== ctx.userId) {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: 'You do not have access to this task'
+          });
+        }
+
+        await taskRepo.deleteTask(input.taskId);
+
+        logger.info('Task deleted', { taskId: input.taskId, userId: ctx.userId });
+
+        return {
+          success: true,
+          message: 'Task deleted successfully'
+        };
+      } catch (error) {
+        if (error instanceof TRPCError && error.code === 'FORBIDDEN') {
+          throw error;
+        }
+        logger.error('Failed to delete task', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Failed to delete task'
+        });
+      }
+    }),
+
+  /**
+   * Add channels to a task
+   */
+  addChannels: protectedProcedure
+    .input(z.object({
+      taskId: z.number(),
+      channelIds: z.array(z.string())
+    }))
+    .mutation(async ({ input, ctx }) => {
+      try {
+        // Verify ownership
+        const task = await taskRepo.getTask(input.taskId);
+        if (!task || task.userId !== ctx.userId) {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: 'You do not have access to this task'
+          });
+        }
+
+        await taskRepo.addChannelsToTask(input.taskId, input.channelIds);
+
+        logger.info('Channels added to task', {
+          taskId: input.taskId,
+          channelCount: input.channelIds.length
+        });
+
+        return {
+          success: true,
+          message: `${input.channelIds.length} channels added to task`
+        };
+      } catch (error) {
+        if (error instanceof TRPCError && error.code === 'FORBIDDEN') {
+          throw error;
+        }
+        logger.error('Failed to add channels to task', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Failed to add channels to task'
+        });
+      }
+    }),
+
+  /**
+   * Remove channels from a task
+   */
+  removeChannels: protectedProcedure
+    .input(z.object({
+      taskId: z.number(),
+      channelIds: z.array(z.string())
+    }))
+    .mutation(async ({ input, ctx }) => {
+      try {
+        // Verify ownership
+        const task = await taskRepo.getTask(input.taskId);
+        if (!task || task.userId !== ctx.userId) {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: 'You do not have access to this task'
+          });
+        }
+
+        await taskRepo.removeChannelsFromTask(input.taskId, input.channelIds);
+
+        logger.info('Channels removed from task', {
+          taskId: input.taskId,
+          channelCount: input.channelIds.length
+        });
+
+        return {
+          success: true,
+          message: `${input.channelIds.length} channels removed from task`
+        };
+      } catch (error) {
+        if (error instanceof TRPCError && error.code === 'FORBIDDEN') {
+          throw error;
+        }
+        logger.error('Failed to remove channels from task', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Failed to remove channels from task'
+        });
+      }
+    }),
+
+  /**
+   * Get user's execution history with pagination
+   */
+  executionHistory: protectedProcedure
+    .input(z.object({
+      page: z.number().min(1).default(1),
+      limit: z.number().min(1).max(100).default(10)
+    }).optional())
+    .query(async ({ ctx, input }) => {
+      try {
+        if (!ctx.userId) {
+          throw new TRPCError({
+            code: 'UNAUTHORIZED',
+            message: 'User ID is required'
+          });
+        }
+
+        const page = input?.page || 1;
+        const limit = input?.limit || 10;
+        const offset = (page - 1) * limit;
+
+        // Import execution repo
+        const { getUserExecutions } = await import('../../database/repositories/executionRepo');
+
+        const result = await getUserExecutions(ctx.userId, limit, offset);
+        const totalPages = Math.ceil(result.total / limit);
+
+        return {
+          success: true,
+          executions: result.executions,
+          pagination: {
+            page,
+            limit,
+            totalCount: result.total,
+            totalPages
+          }
+        };
+      } catch (error) {
+        logger.error('Failed to get execution history', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Failed to get execution history'
+        });
+      }
+    }),
+
+  /**
+   * Toggle channel active status within a task
+   */
+  toggleChannel: protectedProcedure
+    .input(z.object({
+      taskId: z.number(),
+      channelId: z.string(),
+      isActive: z.boolean()
+    }))
+    .mutation(async ({ input, ctx }) => {
+      try {
+        // Verify ownership
+        const task = await taskRepo.getTask(input.taskId);
+        if (!task || task.userId !== ctx.userId) {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: 'You do not have access to this task'
+          });
+        }
+
+        await taskRepo.toggleTaskChannel(input.taskId, input.channelId, input.isActive);
+
+        logger.info('Task channel toggled', {
+          taskId: input.taskId,
+          channelId: input.channelId,
+          isActive: input.isActive
+        });
+
+        return {
+          success: true,
+          message: `Channel ${input.isActive ? 'enabled' : 'disabled'} for task`
+        };
+      } catch (error) {
+        if (error instanceof TRPCError && error.code === 'FORBIDDEN') {
+          throw error;
+        }
+        logger.error('Failed to toggle task channel', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Failed to toggle channel status'
+        });
+      }
+    })
+});

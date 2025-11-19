@@ -1,0 +1,6 @@
+session.txt
+.claudeignore
+.env
+node_modules/*
+dist/*
+id_ed25519*

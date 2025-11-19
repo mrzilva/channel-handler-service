@@ -1,0 +1,504 @@
+# Channel Handler Service
+
+A microservice for monitoring Telegram channels and executing automated Solana token purchases based on user-defined tasks with flexible channel selection.
+
+## Overview
+
+The Channel Handler Service monitors Telegram channels for Solana token addresses and automatically executes buy orders through a GraphQL API. It features a **task-based architecture** where users create tasks with custom settings and select which channels to monitor per task.
+
+## Features
+
+- 🎯 **Task-Based System**: Users create multiple tasks with different settings and channel selections
+- 🔍 **Admin-Managed Channels**: Administrators control which channels are available for monitoring
+- 📊 **Flexible Task Configuration**: Each task can monitor different channels with unique buy settings
+- 🤖 **Automated Token Detection**: Battle-tested parser with 13+ extraction methods
+- 💰 **Smart Buy Execution**: Duplicate prevention and configurable filters per task
+- 🚀 **High Performance**: In-memory channel store for O(1) lookups
+- 🔒 **Type-Safe**: Full TypeScript with no `any` types, uses type definitions instead of interfaces
+- 📈 **Pagination Support**: All list endpoints support pagination with `totalCount` and `totalPages`
+- 🛡️ **Secure**: Service-to-service authentication with ED25519 signatures
+
+## Quick Start
+
+### Prerequisites
+
+- Node.js 18+ and pnpm
+- SQLite3
+- GraphQL endpoint access
+- Service secret for authentication
+- Telegram API credentials (for MTProto)
+
+### Installation
+
+```bash
+# Install dependencies
+pnpm install
+
+# Copy environment template
+cp .env.example .env
+
+# Edit .env with your configuration
+nano .env
+```
+
+### Configuration
+
+Update `.env` with your values:
+
+```env
+# Server Configuration
+PORT=3220
+SERVICE_SECRET=your-shared-secret
+ADMIN_USER_IDS=123456,789012
+
+# Database
+DATABASE_FILE=./channel_monitoring.sqlite
+
+# GraphQL API
+PROJECT_ID=your-project-id
+API_ENDPOINT=http://your-graphql-endpoint
+API_SYSTEM_ENDPOINT=http://your-system-endpoint
+
+# Telegram MTProto
+TELEGRAM_API_ID=your-api-id
+TELEGRAM_API_HASH=your-api-hash
+```
+
+### Running the Service
+
+```bash
+# Development mode with hot reload
+pnpm dev
+
+# Production build
+pnpm build
+pnpm start
+
+# Run database migrations (automatic on startup)
+pnpm migrate
+
+# Generate Telegram session
+pnpm generate-session
+```
+
+## API Documentation
+
+The service uses tRPC for type-safe APIs. All endpoints require the `X-Service-Secret` header for authentication.
+
+### Task Management Endpoints
+
+#### Create Task
+```typescript
+POST /trpc/tasks.create
+{
+  "taskName": "My Trading Task",
+  "settings": {
+    "autobuyAmount": 0.1,
+    "maxMcap": 1000000,
+    "minLp": 1000,
+    "slippage": 15,
+    "priorityFee": 0.001,
+    "antiDuplicate": true,
+    "maxBuysPerToken": 1
+  },
+  "channelIds": ["channel_123", "channel_456"]  // Optional initial channels
+}
+```
+
+#### List User's Tasks (with pagination)
+```typescript
+POST /trpc/tasks.list
+{
+  "page": 1,      // Optional, default: 1
+  "limit": 10     // Optional, default: 10, max: 100
+}
+
+// Response includes:
+{
+  "success": true,
+  "tasks": [...],
+  "pagination": {
+    "page": 1,
+    "limit": 10,
+    "totalCount": 25,
+    "totalPages": 3
+  }
+}
+```
+
+#### Get Task Details
+```typescript
+POST /trpc/tasks.get
+{
+  "taskId": 123
+}
+```
+
+#### Update Task Settings
+```typescript
+POST /trpc/tasks.update
+{
+  "taskId": 123,
+  "taskName": "Updated Name",  // Optional
+  "isActive": true,            // Optional
+  "settings": {                // Optional partial update
+    "autobuyAmount": 0.2
+  }
+}
+```
+
+#### Delete Task
+```typescript
+POST /trpc/tasks.delete
+{
+  "taskId": 123
+}
+```
+
+#### Add Channels to Task
+```typescript
+POST /trpc/tasks.addChannels
+{
+  "taskId": 123,
+  "channelIds": ["channel_789"]
+}
+```
+
+#### Remove Channels from Task
+```typescript
+POST /trpc/tasks.removeChannels
+{
+  "taskId": 123,
+  "channelIds": ["channel_456"]
+}
+```
+
+#### Toggle Channel in Task
+```typescript
+POST /trpc/tasks.toggleChannel
+{
+  "taskId": 123,
+  "channelId": "channel_123",
+  "isActive": false
+}
+```
+
+#### Get Execution History (with pagination)
+```typescript
+POST /trpc/tasks.executionHistory
+{
+  "page": 1,
+  "limit": 20
+}
+
+// Response includes:
+{
+  "success": true,
+  "executions": [...],
+  "pagination": {
+    "page": 1,
+    "limit": 20,
+    "totalCount": 150,
+    "totalPages": 8
+  }
+}
+```
+
+### Channel Endpoints
+
+#### List Available Channels (with pagination)
+```typescript
+POST /trpc/channels.listAvailable
+{
+  "page": 1,
+  "limit": 10
+}
+```
+
+#### Search Channels (with pagination)
+```typescript
+POST /trpc/channels.search
+{
+  "query": "trading",
+  "page": 1,
+  "limit": 10
+}
+```
+
+#### Get Channel Details
+```typescript
+POST /trpc/channels.get
+{
+  "channelId": "channel_123"
+}
+```
+
+### Admin Endpoints
+
+#### Add Channel to Public List
+```typescript
+POST /trpc/admin.addChannel
+{
+  "inviteLink": "@channelname",
+  "displayName": "Channel Name",
+  "description": "Optional description"
+}
+```
+
+#### Remove Channel
+```typescript
+POST /trpc/admin.removeChannel
+{
+  "channelId": "channel_123"
+}
+```
+
+#### Toggle Channel Active Status
+```typescript
+POST /trpc/admin.toggleChannel
+{
+  "channelId": "channel_123",
+  "isActive": true
+}
+```
+
+#### List All Channels (with pagination)
+```typescript
+POST /trpc/admin.listChannels
+{
+  "page": 1,
+  "limit": 20
+}
+
+// Response includes task counts per channel
+{
+  "success": true,
+  "channels": [
+    {
+      "channel_id": "...",
+      "display_name": "...",
+      "task_count": 5  // Number of tasks monitoring this channel
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 20,
+    "totalCount": 45,
+    "totalPages": 3
+  }
+}
+```
+
+### Health & Monitoring
+
+#### Basic Health Check
+```bash
+curl http://localhost:3220/trpc/health.check
+```
+
+#### Detailed Status
+```bash
+curl http://localhost:3220/trpc/health.status
+```
+
+## Architecture
+
+### Task-Based System
+
+```
+User → Creates Tasks → Selects Channels per Task → Monitors with Custom Settings
+
+┌─────────────────────────────────────────────┐
+│                  USER                        │
+│                                              │
+│  ┌─────────────────────────────────────┐    │
+│  │           TASK 1                    │    │
+│  │  Settings: { autobuy: 0.1 SOL }     │    │
+│  │  Channels: [A, B, C]                │    │
+│  └─────────────────────────────────────┘    │
+│                                              │
+│  ┌─────────────────────────────────────┐    │
+│  │           TASK 2                    │    │
+│  │  Settings: { autobuy: 0.5 SOL }     │    │
+│  │  Channels: [C, D, E]                │    │
+│  └─────────────────────────────────────┘    │
+│                                              │
+└─────────────────────────────────────────────┘
+```
+
+### Database Schema
+
+```sql
+-- Global channels (admin-managed)
+channels (
+  channel_id TEXT PRIMARY KEY,
+  invite_link TEXT,
+  display_name TEXT,
+  description TEXT,
+  is_active BOOLEAN
+)
+
+-- User tasks
+tasks (
+  id INTEGER PRIMARY KEY,
+  user_id TEXT,
+  task_name TEXT,
+  is_active BOOLEAN,
+  settings JSON  -- Task-wide settings
+)
+
+-- Task-channel relationships (many-to-many)
+task_channels (
+  task_id INTEGER,
+  channel_id TEXT,
+  is_active BOOLEAN,
+  PRIMARY KEY (task_id, channel_id),
+  FOREIGN KEY (task_id) REFERENCES tasks(id),
+  FOREIGN KEY (channel_id) REFERENCES channels(channel_id)
+)
+
+-- Execution history
+task_executions (
+  id INTEGER PRIMARY KEY,
+  task_id INTEGER,
+  user_id TEXT,
+  channel_id TEXT,
+  token_address TEXT,
+  amount REAL,
+  status TEXT,
+  created_at DATETIME
+)
+```
+
+### Type System
+
+The codebase uses **type definitions** instead of interfaces for better composability:
+
+```typescript
+// Task settings type
+export type TaskSettings = {
+  autobuyAmount: number;
+  maxMcap?: number;
+  minMcap?: number;
+  // ... more settings
+};
+
+// Task with channels using type intersection
+export type TaskWithChannels = Task & {
+  channels: TaskChannel[];
+};
+```
+
+### Data Flow
+
+1. **Admin** adds channels to the public list
+2. **Users** create tasks with custom settings
+3. **Users** select channels for each task
+4. **MTProto** monitors channels for messages
+5. **Parser** extracts Solana token addresses
+6. **Executor** processes buys based on task settings
+7. **Database** records all executions per task
+
+## Development
+
+### Project Structure
+
+```
+src/
+├── index.ts                 # Main server
+├── config/                  # Configuration
+├── trpc/                    # API layer
+│   └── routers/
+│       ├── taskRouter.ts    # Task management
+│       ├── channelRouter.ts # Channel browsing
+│       ├── adminRouter.ts   # Admin operations
+│       └── healthRouter.ts  # Health checks
+├── database/                # Data layer
+│   ├── migrations/
+│   │   ├── 001_create_channels.ts
+│   │   ├── 002_create_tasks.ts
+│   │   ├── 003_create_task_channels.ts
+│   │   └── 004_create_task_executions.ts
+│   └── repositories/
+│       ├── taskRepo.ts      # Task CRUD operations
+│       ├── channelRepo.ts   # Channel operations
+│       └── executionRepo.ts # Execution history
+├── services/                # Business logic
+│   ├── tokenParser.ts       # Token extraction
+│   ├── buyExecutor.ts       # Buy execution
+│   └── channelStore.ts      # In-memory cache
+├── mtproto/                 # Telegram integration
+│   ├── client.ts
+│   └── messageHandler.ts
+├── graphql/                 # External API
+└── types/                   # Type definitions
+    └── interfaces.ts        # All type definitions
+```
+
+### Building
+
+```bash
+# TypeScript compilation
+pnpm build
+
+# Type checking only
+pnpm type-check
+```
+
+### Code Quality
+
+- **No `any` types**: All types are properly defined
+- **Type-safe database queries**: Proper type casting with `unknown` intermediary
+- **Consistent pagination**: All list endpoints return `totalCount` and `totalPages`
+- **Error handling**: Proper `instanceof TRPCError` checks
+
+## Monitoring
+
+### Key Metrics
+
+- Tasks created/active per user
+- Channels monitored per task
+- Messages processed per channel
+- Token detection rate
+- Buy execution success/failure per task
+- API response times
+- Database query performance
+
+## Security
+
+- **Authentication**: Service-to-service via `X-Service-Secret`
+- **Authorization**: Task ownership verification on all operations
+- **Type Safety**: Full TypeScript with strict mode
+- **SQL Injection Prevention**: Parameterized queries only
+- **Input Validation**: Zod schemas for all inputs
+
+## Troubleshooting
+
+### Build Errors
+
+```bash
+# Clean build
+rm -rf dist/
+pnpm build
+
+# Check TypeScript version
+pnpm tsc --version
+```
+
+### Database Issues
+
+```bash
+# Reset database
+rm channel_monitoring.sqlite
+pnpm migrate
+```
+
+## License
+
+Private - All rights reserved
+
+---
+
+**Version**: 2.0.0 (Task-Based Architecture)
+**Status**: Production Ready
+**Last Updated**: November 2024

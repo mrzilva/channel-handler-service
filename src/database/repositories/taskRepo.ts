@@ -1,0 +1,473 @@
+/**
+ * Task Repository
+ * Database operations for user tasks and task-channel relationships
+ */
+
+import { getDatabase } from '../init';
+import { TaskWithChannels, TaskSettings } from '../../types/interfaces';
+import logger from '../../utils/logger';
+
+/**
+ * Create a new task for a user
+ */
+export async function createTask(
+  userId: string,
+  taskName: string,
+  settings: TaskSettings,
+  channelIds: string[] = []
+): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const db = getDatabase();
+
+    db.serialize(() => {
+      // Insert task
+      db.run(`
+        INSERT INTO tasks (
+          user_id, task_name, is_active,
+          autobuy_amount, max_mcap, min_mcap, max_lp, min_lp,
+          slippage, priority_fee, anti_duplicate, max_buys_per_token
+        ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `, [
+        userId,
+        taskName,
+        settings.autobuyAmount,
+        settings.maxMcap || null,
+        settings.minMcap || null,
+        settings.maxLp || null,
+        settings.minLp || null,
+        settings.slippage,
+        settings.priorityFee || 0.001,
+        settings.antiDuplicate ? 1 : 0,
+        settings.maxBuysPerToken || 1
+      ], function(err) {
+        if (err) {
+          logger.error('Failed to create task', err);
+          reject(err);
+          return;
+        }
+
+        const taskId = this.lastID;
+
+        // If channels provided, add them to task
+        if (channelIds.length > 0) {
+          const values = channelIds.map(channelId => `(${taskId}, '${channelId}', 1)`).join(',');
+
+          db.run(`
+            INSERT INTO task_channels (task_id, channel_id, is_active)
+            VALUES ${values}
+          `, (err) => {
+            if (err) {
+              logger.error('Failed to add channels to task', err);
+              // Rollback by deleting the task
+              db.run('DELETE FROM tasks WHERE id = ?', [taskId]);
+              reject(err);
+            } else {
+              logger.info(`Task created with ${channelIds.length} channels`, { taskId, userId });
+              resolve(taskId);
+            }
+          });
+        } else {
+          logger.info('Task created without channels', { taskId, userId });
+          resolve(taskId);
+        }
+      });
+    });
+  });
+}
+
+/**
+ * Get all tasks for a user
+ */
+export async function getUserTasks(userId: string): Promise<TaskWithChannels[]> {
+  return new Promise((resolve, reject) => {
+    const db = getDatabase();
+
+    // Get tasks
+    db.all(`
+      SELECT * FROM tasks
+      WHERE user_id = ?
+      ORDER BY created_at DESC
+    `, [userId], (err, taskRows: any[]) => {
+      if (err) {
+        logger.error('Failed to get user tasks', err);
+        reject(err);
+        return;
+      }
+
+      if (taskRows.length === 0) {
+        resolve([]);
+        return;
+      }
+
+      // Get channels for each task
+      const taskIds = taskRows.map(t => t.id);
+      const placeholders = taskIds.map(() => '?').join(',');
+
+      db.all(`
+        SELECT tc.*, c.display_name, c.description
+        FROM task_channels tc
+        JOIN channels c ON tc.channel_id = c.channel_id
+        WHERE tc.task_id IN (${placeholders})
+      `, taskIds, (err, channelRows: any[]) => {
+        if (err) {
+          logger.error('Failed to get task channels', err);
+          reject(err);
+          return;
+        }
+
+        // Map channels to tasks
+        const tasks = taskRows.map(row => {
+          const taskChannels = channelRows.filter(c => c.task_id === row.id);
+
+          return {
+            id: row.id,
+            userId: row.user_id,
+            taskName: row.task_name,
+            isActive: row.is_active === 1,
+            settings: {
+              autobuyAmount: row.autobuy_amount,
+              maxMcap: row.max_mcap,
+              minMcap: row.min_mcap,
+              maxLp: row.max_lp,
+              minLp: row.min_lp,
+              slippage: row.slippage,
+              priorityFee: row.priority_fee,
+              antiDuplicate: row.anti_duplicate === 1,
+              maxBuysPerToken: row.max_buys_per_token
+            },
+            channels: taskChannels.map(c => ({
+              taskId: c.task_id,
+              channelId: c.channel_id,
+              channelDisplayName: c.display_name,
+              channelDescription: c.description,
+              isActive: c.is_active === 1
+            })),
+            createdAt: new Date(row.created_at),
+            updatedAt: new Date(row.updated_at)
+          } as TaskWithChannels;
+        });
+
+        resolve(tasks);
+      });
+    });
+  });
+}
+
+/**
+ * Get a specific task by ID
+ */
+export async function getTask(taskId: number): Promise<TaskWithChannels | null> {
+  return new Promise((resolve, reject) => {
+    const db = getDatabase();
+
+    db.get(`
+      SELECT * FROM tasks WHERE id = ?
+    `, [taskId], (err, row: any) => {
+      if (err) {
+        logger.error('Failed to get task', err);
+        reject(err);
+        return;
+      }
+
+      if (!row) {
+        resolve(null);
+        return;
+      }
+
+      // Get channels for this task
+      db.all(`
+        SELECT tc.*, c.display_name, c.description
+        FROM task_channels tc
+        JOIN channels c ON tc.channel_id = c.channel_id
+        WHERE tc.task_id = ?
+      `, [taskId], (err, channelRows: any[]) => {
+        if (err) {
+          logger.error('Failed to get task channels', err);
+          reject(err);
+          return;
+        }
+
+        const task: TaskWithChannels = {
+          id: row.id,
+          userId: row.user_id,
+          taskName: row.task_name,
+          isActive: row.is_active === 1,
+          settings: {
+            autobuyAmount: row.autobuy_amount,
+            maxMcap: row.max_mcap,
+            minMcap: row.min_mcap,
+            maxLp: row.max_lp,
+            minLp: row.min_lp,
+            slippage: row.slippage,
+            priorityFee: row.priority_fee,
+            antiDuplicate: row.anti_duplicate === 1,
+            maxBuysPerToken: row.max_buys_per_token
+          },
+          channels: channelRows.map(c => ({
+            taskId: c.task_id,
+            channelId: c.channel_id,
+            channelDisplayName: c.display_name,
+            channelDescription: c.description,
+            isActive: c.is_active === 1
+          })),
+          createdAt: new Date(row.created_at),
+          updatedAt: new Date(row.updated_at)
+        };
+
+        resolve(task);
+      });
+    });
+  });
+}
+
+/**
+ * Update task settings
+ */
+export async function updateTask(
+  taskId: number,
+  updates: Partial<{ taskName: string; isActive: boolean; settings: Partial<TaskSettings> }>
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const db = getDatabase();
+
+    const fields: string[] = [];
+    const values: any[] = [];
+
+    if (updates.taskName !== undefined) {
+      fields.push('task_name = ?');
+      values.push(updates.taskName);
+    }
+
+    if (updates.isActive !== undefined) {
+      fields.push('is_active = ?');
+      values.push(updates.isActive ? 1 : 0);
+    }
+
+    if (updates.settings) {
+      const s = updates.settings;
+      if (s.autobuyAmount !== undefined) {
+        fields.push('autobuy_amount = ?');
+        values.push(s.autobuyAmount);
+      }
+      if (s.maxMcap !== undefined) {
+        fields.push('max_mcap = ?');
+        values.push(s.maxMcap);
+      }
+      if (s.minMcap !== undefined) {
+        fields.push('min_mcap = ?');
+        values.push(s.minMcap);
+      }
+      if (s.maxLp !== undefined) {
+        fields.push('max_lp = ?');
+        values.push(s.maxLp);
+      }
+      if (s.minLp !== undefined) {
+        fields.push('min_lp = ?');
+        values.push(s.minLp);
+      }
+      if (s.slippage !== undefined) {
+        fields.push('slippage = ?');
+        values.push(s.slippage);
+      }
+      if (s.priorityFee !== undefined) {
+        fields.push('priority_fee = ?');
+        values.push(s.priorityFee);
+      }
+      if (s.antiDuplicate !== undefined) {
+        fields.push('anti_duplicate = ?');
+        values.push(s.antiDuplicate ? 1 : 0);
+      }
+      if (s.maxBuysPerToken !== undefined) {
+        fields.push('max_buys_per_token = ?');
+        values.push(s.maxBuysPerToken);
+      }
+    }
+
+    if (fields.length === 0) {
+      resolve();
+      return;
+    }
+
+    fields.push('updated_at = CURRENT_TIMESTAMP');
+    values.push(taskId);
+
+    const sql = `UPDATE tasks SET ${fields.join(', ')} WHERE id = ?`;
+
+    db.run(sql, values, (err) => {
+      if (err) {
+        logger.error('Failed to update task', err);
+        reject(err);
+      } else {
+        logger.info('Task updated', { taskId });
+        resolve();
+      }
+    });
+  });
+}
+
+/**
+ * Delete a task
+ */
+export async function deleteTask(taskId: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const db = getDatabase();
+
+    db.run('DELETE FROM tasks WHERE id = ?', [taskId], (err) => {
+      if (err) {
+        logger.error('Failed to delete task', err);
+        reject(err);
+      } else {
+        logger.info('Task deleted', { taskId });
+        resolve();
+      }
+    });
+  });
+}
+
+/**
+ * Add channels to a task
+ */
+export async function addChannelsToTask(taskId: number, channelIds: string[]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (channelIds.length === 0) {
+      resolve();
+      return;
+    }
+
+    const db = getDatabase();
+    const values = channelIds.map(channelId => `(${taskId}, '${channelId}', 1)`).join(',');
+
+    db.run(`
+      INSERT OR IGNORE INTO task_channels (task_id, channel_id, is_active)
+      VALUES ${values}
+    `, (err) => {
+      if (err) {
+        logger.error('Failed to add channels to task', err);
+        reject(err);
+      } else {
+        logger.info(`Added ${channelIds.length} channels to task`, { taskId });
+        resolve();
+      }
+    });
+  });
+}
+
+/**
+ * Remove channels from a task
+ */
+export async function removeChannelsFromTask(taskId: number, channelIds: string[]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (channelIds.length === 0) {
+      resolve();
+      return;
+    }
+
+    const db = getDatabase();
+    const placeholders = channelIds.map(() => '?').join(',');
+
+    db.run(`
+      DELETE FROM task_channels
+      WHERE task_id = ? AND channel_id IN (${placeholders})
+    `, [taskId, ...channelIds], (err) => {
+      if (err) {
+        logger.error('Failed to remove channels from task', err);
+        reject(err);
+      } else {
+        logger.info(`Removed ${channelIds.length} channels from task`, { taskId });
+        resolve();
+      }
+    });
+  });
+}
+
+/**
+ * Get all active tasks that include a specific channel
+ * Critical for message processing
+ */
+export async function getTasksForChannel(channelId: string): Promise<TaskWithChannels[]> {
+  return new Promise((resolve, reject) => {
+    const db = getDatabase();
+
+    // Get all active tasks that include this channel
+    db.all(`
+      SELECT DISTINCT t.*
+      FROM tasks t
+      JOIN task_channels tc ON t.id = tc.task_id
+      WHERE tc.channel_id = ?
+        AND tc.is_active = 1
+        AND t.is_active = 1
+    `, [channelId], (err, taskRows: any[]) => {
+      if (err) {
+        logger.error('Failed to get tasks for channel', err);
+        reject(err);
+        return;
+      }
+
+      if (taskRows.length === 0) {
+        resolve([]);
+        return;
+      }
+
+      // Convert to TaskWithChannels format
+      // Note: We only need the settings for execution, not all channels
+      const tasks = taskRows.map(row => ({
+        id: row.id,
+        userId: row.user_id,
+        taskName: row.task_name,
+        isActive: true,
+        settings: {
+          autobuyAmount: row.autobuy_amount,
+          maxMcap: row.max_mcap,
+          minMcap: row.min_mcap,
+          maxLp: row.max_lp,
+          minLp: row.min_lp,
+          slippage: row.slippage,
+          priorityFee: row.priority_fee,
+          antiDuplicate: row.anti_duplicate === 1,
+          maxBuysPerToken: row.max_buys_per_token
+        },
+        channels: [], // We don't need all channels for execution
+        createdAt: new Date(row.created_at),
+        updatedAt: new Date(row.updated_at)
+      } as TaskWithChannels));
+
+      resolve(tasks);
+    });
+  });
+}
+
+/**
+ * Toggle channel active status within a task
+ */
+export async function toggleTaskChannel(taskId: number, channelId: string, isActive: boolean): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const db = getDatabase();
+
+    db.run(`
+      UPDATE task_channels
+      SET is_active = ?
+      WHERE task_id = ? AND channel_id = ?
+    `, [isActive ? 1 : 0, taskId, channelId], (err) => {
+      if (err) {
+        logger.error('Failed to toggle task channel', err);
+        reject(err);
+      } else {
+        logger.info('Task channel toggled', { taskId, channelId, isActive });
+        resolve();
+      }
+    });
+  });
+}
+
+// Export as object for consistent access
+export const taskRepo = {
+  createTask,
+  getUserTasks,
+  getTask,
+  updateTask,
+  deleteTask,
+  addChannelsToTask,
+  removeChannelsFromTask,
+  getTasksForChannel,
+  toggleTaskChannel
+};

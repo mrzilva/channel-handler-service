@@ -1,0 +1,13 @@
+schema:
+  - "./src/graphql/schema.graphql"
+  - "./src/graphql/schemasys.graphql"
+documents:
+  - "./src/**/*.ts"
+  - "./src/**/**/*.ts"
+  - "./src/graphql/token.ts"
+generates:
+  src/types/graphql.ts:
+    plugins:
+      - "typescript"
+      - "typescript-operations"
+# np i @graphql-codegen/cli @graphql-codegen/typescript @graphql-codegen/typescript-resolvers
