@@ -3,7 +3,7 @@
  * In-memory store for fast channel lookups during message processing
  */
 
-import { getDatabase } from '../database/init';
+import { dbAll } from '../database/init';
 import logger from '../utils/logger';
 
 // Internal type for database row representation
@@ -28,7 +28,6 @@ class ChannelStore {
    */
   async loadFromDatabase(): Promise<void> {
     try {
-      const db = getDatabase();
       type RawChannelRow = {
         id: number;
         channelId: string;
@@ -41,7 +40,7 @@ class ChannelStore {
         promoted: number;
       };
 
-      const rows = await db.all(`
+      const rows = await dbAll(`
         SELECT
           id,
           channel_id as channelId,

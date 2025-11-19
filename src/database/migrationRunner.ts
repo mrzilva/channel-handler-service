@@ -70,7 +70,7 @@ async function createMigrationsTable(db: sqlite3.Database): Promise<void> {
 async function loadMigrations(): Promise<Migration[]> {
   const migrationsDir = path.join(__dirname, 'migrations');
   const files = fs.readdirSync(migrationsDir)
-    .filter(f => f.endsWith('.ts') || f.endsWith('.js'))
+    .filter(f => f.endsWith('.js') && !f.endsWith('.d.ts'))
     .sort(); // Ensure sequential order
 
   const migrations: Migration[] = [];

@@ -6,7 +6,7 @@
 
 import { Migration } from '../migrationRunner';
 
-export const migration_004: Migration = {
+const migration: Migration = {
   version: '001',
   name: 'create_channels',
 
@@ -44,3 +44,5 @@ export const migration_004: Migration = {
     await db.exec(`DROP TABLE IF EXISTS channels;`);
   }
 };
+
+export default migration;

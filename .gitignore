@@ -4,3 +4,5 @@ session.txt
 node_modules/*
 dist/*
 id_ed25519*
+*.log
+logs/

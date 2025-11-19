@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { router, protectedProcedure } from '../trpc';
 import { TRPCError } from '@trpc/server';
-import { getDatabase } from '../../database/init';
+import { dbGet, dbAll } from '../../database/init';
 import { channelStore } from '../../services/channelStore';
 import { mtprotoClient } from '../../mtproto/client';
 import logger from '../../utils/logger';
@@ -226,10 +226,8 @@ export const adminRouter = router({
         const limit = input?.limit || 20;
         const offset = (page - 1) * limit;
 
-        const db = getDatabase();
-
         // Get total count
-        const countResult = await db.get(`
+        const countResult = await dbGet(`
           SELECT COUNT(DISTINCT channel_id) as total
           FROM channels
         `) as unknown as { total: number } | undefined;
@@ -237,7 +235,7 @@ export const adminRouter = router({
         const totalPages = Math.ceil(totalCount / limit);
 
         // Get paginated channels with stats
-        const channels = await db.all(`
+        const channels = await dbAll(`
           SELECT
             c.*,
             COUNT(DISTINCT tc.task_id) as task_count

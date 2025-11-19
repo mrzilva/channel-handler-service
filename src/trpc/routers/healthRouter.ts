@@ -5,7 +5,7 @@
 
 import { router, publicProcedure } from '../trpc';
 import logger from '../../utils/logger';
-import { getDatabase } from '../../database/init';
+import { dbGet } from '../../database/init';
 import { channelStore } from '../../services/channelStore';
 import { mtprotoClient } from '../../mtproto/client';
 import { messageHandler } from '../../mtproto/messageHandler';
@@ -24,8 +24,7 @@ export const healthRouter = router({
     // Check database connection
     let databaseHealthy = false;
     try {
-      const db = getDatabase();
-      await db.get('SELECT 1');
+      await dbGet('SELECT 1');
       databaseHealthy = true;
     } catch (error) {
       logger.error('Database health check failed', error);
@@ -53,12 +52,10 @@ export const healthRouter = router({
     let channelCount = 0;
 
     try {
-      const db = getDatabase();
-
       // Check database connection and get counts
-      const subCount = await db.get('SELECT COUNT(*) as count FROM channel_subscriptions') as unknown as { count: number } | undefined;
-      const execCount = await db.get('SELECT COUNT(*) as count FROM channel_executions WHERE status = "success"') as unknown as { count: number } | undefined;
-      const chanCount = await db.get('SELECT COUNT(*) as count FROM channels WHERE is_active = 1') as unknown as { count: number } | undefined;
+      const subCount = await dbGet('SELECT COUNT(*) as count FROM channel_subscriptions') as unknown as { count: number } | undefined;
+      const execCount = await dbGet('SELECT COUNT(*) as count FROM channel_executions WHERE status = "success"') as unknown as { count: number } | undefined;
+      const chanCount = await dbGet('SELECT COUNT(*) as count FROM channels WHERE is_active = 1') as unknown as { count: number } | undefined;
 
       databaseConnected = true;
       subscriptionCount = subCount?.count || 0;

@@ -1,12 +1,12 @@
 /**
  * Migration: Create channel_stats table
- * Version: 003
+ * Version: 005
  */
 
 import { Migration } from '../migrationRunner';
 
 const migration: Migration = {
-  version: '003',
+  version: '005',
   name: 'create_channel_stats',
 
   /**

@@ -102,3 +102,42 @@ export async function closeDatabase(): Promise<void> {
 export function isDatabaseConnected(): boolean {
   return db !== null;
 }
+
+/**
+ * Promisified database helper - get all rows
+ */
+export function dbAll(sql: string, params: any[] = []): Promise<any[]> {
+  const database = getDatabase();
+  return new Promise((resolve, reject) => {
+    database.all(sql, params, (err, rows) => {
+      if (err) reject(err);
+      else resolve(rows || []);
+    });
+  });
+}
+
+/**
+ * Promisified database helper - get single row
+ */
+export function dbGet(sql: string, params: any[] = []): Promise<any> {
+  const database = getDatabase();
+  return new Promise((resolve, reject) => {
+    database.get(sql, params, (err, row) => {
+      if (err) reject(err);
+      else resolve(row);
+    });
+  });
+}
+
+/**
+ * Promisified database helper - run statement
+ */
+export function dbRun(sql: string, params: any[] = []): Promise<sqlite3.RunResult> {
+  const database = getDatabase();
+  return new Promise((resolve, reject) => {
+    database.run(sql, params, function(err) {
+      if (err) reject(err);
+      else resolve(this);
+    });
+  });
+}

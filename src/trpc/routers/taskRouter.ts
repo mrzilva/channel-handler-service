@@ -9,6 +9,7 @@ import { TRPCError } from '@trpc/server';
 import type { Router } from '@trpc/server';
 import { taskRepo } from '../../database/repositories/taskRepo';
 import logger from '../../utils/logger';
+import type { TaskSettings } from '../../types/interfaces';
 
 // Validation schema for task settings
 const taskSettingsSchema = z.object({
@@ -41,10 +42,23 @@ export const taskRouter: Router<any> = router({
           });
         }
 
+        // Ensure all required fields have values (apply defaults from schema)
+        const settingsWithDefaults: TaskSettings = {
+          autobuyAmount: input.settings.autobuyAmount || 0.1,
+          slippage: input.settings.slippage || 15,
+          priorityFee: input.settings.priorityFee || 0.001,
+          antiDuplicate: input.settings.antiDuplicate ?? true,
+          maxBuysPerToken: input.settings.maxBuysPerToken || 1,
+          maxMcap: input.settings.maxMcap,
+          minMcap: input.settings.minMcap,
+          maxLp: input.settings.maxLp,
+          minLp: input.settings.minLp
+        };
+
         const taskId = await taskRepo.createTask(
           ctx.userId,
           input.taskName,
-          input.settings,
+          settingsWithDefaults,
           input.channelIds || []
         );
 
