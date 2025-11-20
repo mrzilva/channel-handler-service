@@ -423,5 +423,107 @@ export const taskRouter: Router<any> = router({
           message: 'Failed to toggle channel status'
         });
       }
+    }),
+
+  /**
+   * Update a single field of a task
+   * Automatically detects which field to update based on the input shape
+   * Perfect for Telegram bot one-button-one-value updates
+   */
+  updateSingleField: protectedProcedure
+    .input(z.object({
+      taskId: z.number(),
+      update: z.union([
+        // Task-level fields
+        z.object({ taskName: z.string().min(1).max(100) }),
+        z.object({ isActive: z.boolean() }),
+
+        // Settings fields
+        z.object({ autobuyAmount: z.number().min(0.01) }),
+        z.object({ slippage: z.number().min(0.1).max(100) }),
+        z.object({ priorityFee: z.number().min(0) }),
+        z.object({ maxMcap: z.number().min(0).nullable() }),
+        z.object({ minMcap: z.number().min(0).nullable() }),
+        z.object({ maxLp: z.number().min(0).nullable() }),
+        z.object({ minLp: z.number().min(0).nullable() }),
+        z.object({ antiDuplicate: z.boolean() }),
+        z.object({ maxBuysPerToken: z.number().min(1).max(10) })
+      ])
+    }))
+    .mutation(async ({ input, ctx }) => {
+      try {
+        if (!ctx.userId) {
+          throw new TRPCError({
+            code: 'UNAUTHORIZED',
+            message: 'User ID is required'
+          });
+        }
+
+        // Verify task ownership
+        const task = await taskRepo.getTask(input.taskId);
+        if (!task) {
+          throw new TRPCError({
+            code: 'NOT_FOUND',
+            message: 'Task not found'
+          });
+        }
+
+        if (task.userId !== ctx.userId) {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: 'You do not have access to this task'
+          });
+        }
+
+        // Detect which field is being updated
+        const updateKeys = Object.keys(input.update);
+        if (updateKeys.length !== 1) {
+          throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message: 'Exactly one field must be provided for update'
+          });
+        }
+
+        const fieldName = updateKeys[0];
+        const value = (input.update as any)[fieldName];
+
+        // Build update object for taskRepo
+        const updates: Parameters<typeof taskRepo.updateTask>[1] = {};
+
+        // Task-level fields
+        if (fieldName === 'taskName') {
+          updates.taskName = value as string;
+        } else if (fieldName === 'isActive') {
+          updates.isActive = value as boolean;
+        } else {
+          // All other fields are settings
+          updates.settings = { [fieldName]: value } as Partial<TaskSettings>;
+        }
+
+        // Perform the update
+        await taskRepo.updateTask(input.taskId, updates);
+
+        logger.info('Single field updated successfully', {
+          taskId: input.taskId,
+          field: fieldName,
+          value,
+          userId: ctx.userId
+        });
+
+        // Return raw data - let the client handle formatting
+        return {
+          success: true,
+          field: fieldName,
+          value
+        };
+      } catch (error) {
+        if (error instanceof TRPCError) throw error;
+
+        logger.error('Failed to update single field', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Failed to update field'
+        });
+      }
     })
 });

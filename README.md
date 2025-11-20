@@ -155,33 +155,68 @@ POST /trpc/tasks.delete
 }
 ```
 
+#### Update Single Field (NEW - Perfect for Telegram Bots)
+```typescript
+POST /trpc/tasks.updateSingleField
+{
+  "taskId": 123,
+  "update": { "taskName": "New Name" }  // Only ONE field at a time
+}
+
+// Examples of different field updates:
+{ "taskId": 123, "update": { "taskName": "My Trading Task" } }
+{ "taskId": 123, "update": { "isActive": false } }
+{ "taskId": 123, "update": { "autobuyAmount": 0.5 } }
+{ "taskId": 123, "update": { "slippage": 20 } }
+{ "taskId": 123, "update": { "priorityFee": 0.002 } }
+{ "taskId": 123, "update": { "maxMcap": 1000000 } }
+{ "taskId": 123, "update": { "maxMcap": null } }  // Clear filter
+{ "taskId": 123, "update": { "antiDuplicate": true } }
+{ "taskId": 123, "update": { "maxBuysPerToken": 3 } }
+
+// Response format (raw data, no formatting):
+{
+  "success": true,
+  "field": "autobuyAmount",
+  "value": 0.5
+}
+```
+
+This endpoint automatically detects which field to update based on the input shape. It's designed for one-button-one-value updates from Telegram bots. The client handles all formatting.
+
 #### Add Channels to Task
 ```typescript
 POST /trpc/tasks.addChannels
 {
   "taskId": 123,
-  "channelIds": ["channel_789"]
+  "channelIds": ["channel_789"]  // Array, but can contain single element
 }
 ```
+
+Perfect for adding one channel at a time from Telegram bot buttons.
 
 #### Remove Channels from Task
 ```typescript
 POST /trpc/tasks.removeChannels
 {
   "taskId": 123,
-  "channelIds": ["channel_456"]
+  "channelIds": ["channel_456"]  // Array, but can contain single element
 }
 ```
+
+Perfect for removing one channel at a time from Telegram bot buttons.
 
 #### Toggle Channel in Task
 ```typescript
 POST /trpc/tasks.toggleChannel
 {
   "taskId": 123,
-  "channelId": "channel_123",
-  "isActive": false
+  "channelId": "channel_123",  // Single channel ID (not array)
+  "isActive": false  // true to enable, false to disable
 }
 ```
+
+**Best for Telegram bots:** This endpoint is ideal for enable/disable buttons as it preserves the channel relationship.
 
 #### Get Execution History (with pagination)
 ```typescript

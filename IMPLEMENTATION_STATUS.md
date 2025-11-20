@@ -67,10 +67,12 @@ task_executions          -- Buy history per task
 - ✅ Create task with settings
 - ✅ List tasks (with pagination)
 - ✅ Get task details
-- ✅ Update task settings
+- ✅ Update task settings (supports partial updates)
+- ✅ **Update single field** (NEW - for incremental updates from Telegram bots)
 - ✅ Delete task
-- ✅ Add/remove channels
-- ✅ Toggle channel status
+- ✅ Add channels (supports single channel)
+- ✅ Remove channels (supports single channel)
+- ✅ Toggle channel status (perfect for enable/disable buttons)
 - ✅ Execution history (with pagination)
 
 #### Channel Router (`/trpc/channels.*`)
@@ -173,6 +175,8 @@ User → Multiple Tasks → Each Task has Settings → Each Task selects Channel
 - Better organization and management
 - More flexible channel selection
 - Improved execution tracking
+- **Incremental updates** - Perfect for Telegram bot one-button-one-value pattern
+- **Single field updates** - Automatically detects which field to update from input shape
 
 ## 🐛 Known Issues
 
@@ -216,6 +220,9 @@ User → Multiple Tasks → Each Task has Settings → Each Task selects Channel
 - ✅ Fixed build errors
 - ✅ Updated documentation
 - ✅ Type definitions > interfaces
+- ✅ **Added `updateSingleField` endpoint** for incremental updates from Telegram bots
+- ✅ **Fixed SQLite3 promise issues** with new helper functions (dbAll, dbGet, dbRun)
+- ✅ **Fixed migration system** - standardized all migration exports to use default export
 
 ## 🔄 Migration Notes
 
