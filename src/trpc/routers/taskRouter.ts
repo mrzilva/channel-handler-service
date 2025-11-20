@@ -55,18 +55,18 @@ export const taskRouter: Router<any> = router({
           minLp: input.settings.minLp
         };
 
-        const taskId = await taskRepo.createTask(
+        const taskUuid = await taskRepo.createTask(
           ctx.userId,
           input.taskName,
           settingsWithDefaults,
           input.channelIds || []
         );
 
-        logger.info('Task created', { taskId, userId: ctx.userId, taskName: input.taskName });
+        logger.info('Task created', { taskUuid, userId: ctx.userId, taskName: input.taskName });
 
         return {
           success: true,
-          taskId,
+          taskUuid,  // Return UUID instead of ID
           message: 'Task created successfully'
         };
       } catch (error) {
@@ -131,11 +131,11 @@ export const taskRouter: Router<any> = router({
    */
   get: protectedProcedure
     .input(z.object({
-      taskId: z.number()
+      taskUuid: z.string().uuid()  // Validate UUID format
     }))
     .query(async ({ input, ctx }) => {
       try {
-        const task = await taskRepo.getTask(input.taskId);
+        const task = await taskRepo.getTaskByUuid(input.taskUuid);
 
         if (!task) {
           throw new TRPCError({
@@ -173,7 +173,7 @@ export const taskRouter: Router<any> = router({
    */
   update: protectedProcedure
     .input(z.object({
-      taskId: z.number(),
+      taskUuid: z.string().uuid(),  // Change to UUID
       taskName: z.string().min(1).max(100).optional(),
       isActive: z.boolean().optional(),
       settings: taskSettingsSchema.partial().optional()
@@ -181,7 +181,7 @@ export const taskRouter: Router<any> = router({
     .mutation(async ({ input, ctx }) => {
       try {
         // Verify ownership
-        const task = await taskRepo.getTask(input.taskId);
+        const task = await taskRepo.getTaskByUuid(input.taskUuid);
         if (!task || task.userId !== ctx.userId) {
           throw new TRPCError({
             code: 'FORBIDDEN',
@@ -189,13 +189,13 @@ export const taskRouter: Router<any> = router({
           });
         }
 
-        await taskRepo.updateTask(input.taskId, {
+        await taskRepo.updateTaskByUuid(input.taskUuid, {
           taskName: input.taskName,
           isActive: input.isActive,
           settings: input.settings
         });
 
-        logger.info('Task updated', { taskId: input.taskId, userId: ctx.userId });
+        logger.info('Task updated', { taskUuid: input.taskUuid, userId: ctx.userId });
 
         return {
           success: true,
@@ -218,12 +218,12 @@ export const taskRouter: Router<any> = router({
    */
   delete: protectedProcedure
     .input(z.object({
-      taskId: z.number()
+      taskUuid: z.string().uuid()  // Change to UUID
     }))
     .mutation(async ({ input, ctx }) => {
       try {
         // Verify ownership
-        const task = await taskRepo.getTask(input.taskId);
+        const task = await taskRepo.getTaskByUuid(input.taskUuid);
         if (!task || task.userId !== ctx.userId) {
           throw new TRPCError({
             code: 'FORBIDDEN',
@@ -231,9 +231,9 @@ export const taskRouter: Router<any> = router({
           });
         }
 
-        await taskRepo.deleteTask(input.taskId);
+        await taskRepo.deleteTaskByUuid(input.taskUuid);
 
-        logger.info('Task deleted', { taskId: input.taskId, userId: ctx.userId });
+        logger.info('Task deleted', { taskUuid: input.taskUuid, userId: ctx.userId });
 
         return {
           success: true,
@@ -256,13 +256,13 @@ export const taskRouter: Router<any> = router({
    */
   addChannels: protectedProcedure
     .input(z.object({
-      taskId: z.number(),
+      taskUuid: z.string().uuid(),
       channelIds: z.array(z.string())
     }))
     .mutation(async ({ input, ctx }) => {
       try {
         // Verify ownership
-        const task = await taskRepo.getTask(input.taskId);
+        const task = await taskRepo.getTaskByUuid(input.taskUuid);
         if (!task || task.userId !== ctx.userId) {
           throw new TRPCError({
             code: 'FORBIDDEN',
@@ -270,10 +270,10 @@ export const taskRouter: Router<any> = router({
           });
         }
 
-        await taskRepo.addChannelsToTask(input.taskId, input.channelIds);
+        await taskRepo.addChannelsToTaskByUuid(input.taskUuid, input.channelIds);
 
         logger.info('Channels added to task', {
-          taskId: input.taskId,
+          taskUuid: input.taskUuid,
           channelCount: input.channelIds.length
         });
 
@@ -298,13 +298,13 @@ export const taskRouter: Router<any> = router({
    */
   removeChannels: protectedProcedure
     .input(z.object({
-      taskId: z.number(),
+      taskUuid: z.string().uuid(),
       channelIds: z.array(z.string())
     }))
     .mutation(async ({ input, ctx }) => {
       try {
         // Verify ownership
-        const task = await taskRepo.getTask(input.taskId);
+        const task = await taskRepo.getTaskByUuid(input.taskUuid);
         if (!task || task.userId !== ctx.userId) {
           throw new TRPCError({
             code: 'FORBIDDEN',
@@ -312,10 +312,10 @@ export const taskRouter: Router<any> = router({
           });
         }
 
-        await taskRepo.removeChannelsFromTask(input.taskId, input.channelIds);
+        await taskRepo.removeChannelsFromTaskByUuid(input.taskUuid, input.channelIds);
 
         logger.info('Channels removed from task', {
-          taskId: input.taskId,
+          taskUuid: input.taskUuid,
           channelCount: input.channelIds.length
         });
 
@@ -386,14 +386,14 @@ export const taskRouter: Router<any> = router({
    */
   toggleChannel: protectedProcedure
     .input(z.object({
-      taskId: z.number(),
+      taskUuid: z.string().uuid(),
       channelId: z.string(),
       isActive: z.boolean()
     }))
     .mutation(async ({ input, ctx }) => {
       try {
         // Verify ownership
-        const task = await taskRepo.getTask(input.taskId);
+        const task = await taskRepo.getTaskByUuid(input.taskUuid);
         if (!task || task.userId !== ctx.userId) {
           throw new TRPCError({
             code: 'FORBIDDEN',
@@ -401,10 +401,10 @@ export const taskRouter: Router<any> = router({
           });
         }
 
-        await taskRepo.toggleTaskChannel(input.taskId, input.channelId, input.isActive);
+        await taskRepo.toggleTaskChannelByUuid(input.taskUuid, input.channelId, input.isActive);
 
         logger.info('Task channel toggled', {
-          taskId: input.taskId,
+          taskUuid: input.taskUuid,
           channelId: input.channelId,
           isActive: input.isActive
         });
@@ -432,7 +432,7 @@ export const taskRouter: Router<any> = router({
    */
   updateSingleField: protectedProcedure
     .input(z.object({
-      taskId: z.number(),
+      taskUuid: z.string().uuid(),
       update: z.union([
         // Task-level fields
         z.object({ taskName: z.string().min(1).max(100) }),
@@ -460,7 +460,7 @@ export const taskRouter: Router<any> = router({
         }
 
         // Verify task ownership
-        const task = await taskRepo.getTask(input.taskId);
+        const task = await taskRepo.getTaskByUuid(input.taskUuid);
         if (!task) {
           throw new TRPCError({
             code: 'NOT_FOUND',
@@ -488,7 +488,7 @@ export const taskRouter: Router<any> = router({
         const value = (input.update as any)[fieldName];
 
         // Build update object for taskRepo
-        const updates: Parameters<typeof taskRepo.updateTask>[1] = {};
+        const updates: Parameters<typeof taskRepo.updateTaskByUuid>[1] = {};
 
         // Task-level fields
         if (fieldName === 'taskName') {
@@ -501,10 +501,10 @@ export const taskRouter: Router<any> = router({
         }
 
         // Perform the update
-        await taskRepo.updateTask(input.taskId, updates);
+        await taskRepo.updateTaskByUuid(input.taskUuid, updates);
 
         logger.info('Single field updated successfully', {
-          taskId: input.taskId,
+          taskUuid: input.taskUuid,
           field: fieldName,
           value,
           userId: ctx.userId

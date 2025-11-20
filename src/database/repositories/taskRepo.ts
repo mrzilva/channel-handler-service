@@ -3,6 +3,7 @@
  * Database operations for user tasks and task-channel relationships
  */
 
+import { randomUUID } from 'crypto';
 import { getDatabase } from '../init';
 import { TaskWithChannels, TaskSettings } from '../../types/interfaces';
 import logger from '../../utils/logger';
@@ -15,19 +16,21 @@ export async function createTask(
   taskName: string,
   settings: TaskSettings,
   channelIds: string[] = []
-): Promise<number> {
+): Promise<string> {  // Return UUID instead of number
   return new Promise((resolve, reject) => {
     const db = getDatabase();
+    const uuid = randomUUID();  // Generate UUID for new task
 
     db.serialize(() => {
-      // Insert task
+      // Insert task with UUID
       db.run(`
         INSERT INTO tasks (
-          user_id, task_name, is_active,
+          uuid, user_id, task_name, is_active,
           autobuy_amount, max_mcap, min_mcap, max_lp, min_lp,
           slippage, priority_fee, anti_duplicate, max_buys_per_token
-        ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `, [
+        uuid,  // Add UUID as first parameter
         userId,
         taskName,
         settings.autobuyAmount,
@@ -46,7 +49,7 @@ export async function createTask(
           return;
         }
 
-        const taskId = this.lastID;
+        const taskId = this.lastID;  // Keep internal ID for relations
 
         // If channels provided, add them to task
         if (channelIds.length > 0) {
@@ -62,13 +65,13 @@ export async function createTask(
               db.run('DELETE FROM tasks WHERE id = ?', [taskId]);
               reject(err);
             } else {
-              logger.info(`Task created with ${channelIds.length} channels`, { taskId, userId });
-              resolve(taskId);
+              logger.info(`Task created with ${channelIds.length} channels`, { taskId, uuid, userId });
+              resolve(uuid);  // Return UUID instead of taskId
             }
           });
         } else {
-          logger.info('Task created without channels', { taskId, userId });
-          resolve(taskId);
+          logger.info('Task created without channels', { taskId, uuid, userId });
+          resolve(uuid);  // Return UUID instead of taskId
         }
       });
     });
@@ -121,6 +124,7 @@ export async function getUserTasks(userId: string): Promise<TaskWithChannels[]> 
 
           return {
             id: row.id,
+            uuid: row.uuid,  // Add UUID field
             userId: row.user_id,
             taskName: row.task_name,
             isActive: row.is_active === 1,
@@ -189,6 +193,7 @@ export async function getTask(taskId: number): Promise<TaskWithChannels | null> 
 
         const task: TaskWithChannels = {
           id: row.id,
+          uuid: row.uuid,  // Add UUID field
           userId: row.user_id,
           taskName: row.task_name,
           isActive: row.is_active === 1,
@@ -209,6 +214,77 @@ export async function getTask(taskId: number): Promise<TaskWithChannels | null> 
             channelDisplayName: c.display_name,
             channelDescription: c.description,
             isActive: c.is_active === 1
+          })),
+          createdAt: new Date(row.created_at),
+          updatedAt: new Date(row.updated_at)
+        };
+
+        resolve(task);
+      });
+    });
+  });
+}
+
+/**
+ * Get a specific task by UUID (for API access)
+ */
+export async function getTaskByUuid(uuid: string): Promise<TaskWithChannels | null> {
+  return new Promise((resolve, reject) => {
+    const db = getDatabase();
+
+    db.get(`
+      SELECT * FROM tasks WHERE uuid = ?
+    `, [uuid], (err, row: any) => {
+      if (err) {
+        logger.error('Failed to get task by UUID', err);
+        reject(err);
+        return;
+      }
+
+      if (!row) {
+        resolve(null);
+        return;
+      }
+
+      const taskId = row.id;
+
+      // Get channels for this task
+      db.all(`
+        SELECT tc.*, c.display_name, c.description
+        FROM task_channels tc
+        JOIN channels c ON tc.channel_id = c.channel_id
+        WHERE tc.task_id = ?
+      `, [taskId], (err, channelRows: any[]) => {
+        if (err) {
+          logger.error('Failed to get task channels', err);
+          reject(err);
+          return;
+        }
+
+        const task: TaskWithChannels = {
+          id: row.id,
+          uuid: row.uuid,
+          userId: row.user_id,
+          taskName: row.task_name,
+          isActive: row.is_active === 1,
+          settings: {
+            autobuyAmount: row.autobuy_amount,
+            maxMcap: row.max_mcap,
+            minMcap: row.min_mcap,
+            maxLp: row.max_lp,
+            minLp: row.min_lp,
+            slippage: row.slippage,
+            priorityFee: row.priority_fee,
+            antiDuplicate: row.anti_duplicate === 1,
+            maxBuysPerToken: row.max_buys_per_token
+          },
+          channels: channelRows.map(c => ({
+            taskId: c.task_id,
+            channelId: c.channel_id,
+            channelDisplayName: c.display_name,
+            channelDescription: c.description,
+            isActive: c.is_active === 1,
+            createdAt: new Date(c.created_at)
           })),
           createdAt: new Date(row.created_at),
           updatedAt: new Date(row.updated_at)
@@ -306,6 +382,37 @@ export async function updateTask(
 }
 
 /**
+ * Update task by UUID (for API access)
+ */
+export async function updateTaskByUuid(
+  uuid: string,
+  updates: Partial<{ taskName: string; isActive: boolean; settings: Partial<TaskSettings> }>
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const db = getDatabase();
+
+    // First get the internal ID for this UUID
+    db.get('SELECT id FROM tasks WHERE uuid = ?', [uuid], (err, row: any) => {
+      if (err) {
+        logger.error('Failed to find task by UUID', err);
+        reject(err);
+        return;
+      }
+
+      if (!row) {
+        reject(new Error('Task not found'));
+        return;
+      }
+
+      // Use the existing updateTask function with the internal ID
+      updateTask(row.id, updates)
+        .then(resolve)
+        .catch(reject);
+    });
+  });
+}
+
+/**
  * Delete a task
  */
 export async function deleteTask(taskId: number): Promise<void> {
@@ -320,6 +427,34 @@ export async function deleteTask(taskId: number): Promise<void> {
         logger.info('Task deleted', { taskId });
         resolve();
       }
+    });
+  });
+}
+
+/**
+ * Delete a task by UUID (for API access)
+ */
+export async function deleteTaskByUuid(uuid: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const db = getDatabase();
+
+    // First get the internal ID for this UUID
+    db.get('SELECT id FROM tasks WHERE uuid = ?', [uuid], (err, row: any) => {
+      if (err) {
+        logger.error('Failed to find task by UUID', err);
+        reject(err);
+        return;
+      }
+
+      if (!row) {
+        reject(new Error('Task not found'));
+        return;
+      }
+
+      // Use the existing deleteTask function with the internal ID
+      deleteTask(row.id)
+        .then(resolve)
+        .catch(reject);
     });
   });
 }
@@ -353,6 +488,34 @@ export async function addChannelsToTask(taskId: number, channelIds: string[]): P
 }
 
 /**
+ * Add channels to a task by UUID
+ */
+export async function addChannelsToTaskByUuid(uuid: string, channelIds: string[]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const db = getDatabase();
+
+    // First get the internal ID for this UUID
+    db.get('SELECT id FROM tasks WHERE uuid = ?', [uuid], (err, row: any) => {
+      if (err) {
+        logger.error('Failed to find task by UUID', err);
+        reject(err);
+        return;
+      }
+
+      if (!row) {
+        reject(new Error('Task not found'));
+        return;
+      }
+
+      // Use the existing function with the internal ID
+      addChannelsToTask(row.id, channelIds)
+        .then(resolve)
+        .catch(reject);
+    });
+  });
+}
+
+/**
  * Remove channels from a task
  */
 export async function removeChannelsFromTask(taskId: number, channelIds: string[]): Promise<void> {
@@ -376,6 +539,34 @@ export async function removeChannelsFromTask(taskId: number, channelIds: string[
         logger.info(`Removed ${channelIds.length} channels from task`, { taskId });
         resolve();
       }
+    });
+  });
+}
+
+/**
+ * Remove channels from a task by UUID
+ */
+export async function removeChannelsFromTaskByUuid(uuid: string, channelIds: string[]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const db = getDatabase();
+
+    // First get the internal ID for this UUID
+    db.get('SELECT id FROM tasks WHERE uuid = ?', [uuid], (err, row: any) => {
+      if (err) {
+        logger.error('Failed to find task by UUID', err);
+        reject(err);
+        return;
+      }
+
+      if (!row) {
+        reject(new Error('Task not found'));
+        return;
+      }
+
+      // Use the existing function with the internal ID
+      removeChannelsFromTask(row.id, channelIds)
+        .then(resolve)
+        .catch(reject);
     });
   });
 }
@@ -459,15 +650,56 @@ export async function toggleTaskChannel(taskId: number, channelId: string, isAct
   });
 }
 
+/**
+ * Toggle task channel by UUID
+ */
+export async function toggleTaskChannelByUuid(uuid: string, channelId: string, isActive: boolean): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const db = getDatabase();
+
+    // First get the internal ID for this UUID
+    db.get('SELECT id FROM tasks WHERE uuid = ?', [uuid], (err, row: any) => {
+      if (err) {
+        logger.error('Failed to find task by UUID', err);
+        reject(err);
+        return;
+      }
+
+      if (!row) {
+        reject(new Error('Task not found'));
+        return;
+      }
+
+      // Use the existing function with the internal ID
+      toggleTaskChannel(row.id, channelId, isActive)
+        .then(resolve)
+        .catch(reject);
+    });
+  });
+}
+
 // Export as object for consistent access
+// Only expose UUID-based functions for external API access
+// Integer ID functions are kept internal for database operations only
 export const taskRepo = {
-  createTask,
-  getUserTasks,
-  getTask,
-  updateTask,
-  deleteTask,
-  addChannelsToTask,
-  removeChannelsFromTask,
-  getTasksForChannel,
-  toggleTaskChannel
+  // Public API functions (UUID-based for security)
+  createTask,  // Returns UUID
+  getUserTasks,  // Returns tasks with UUIDs
+  getTaskByUuid,
+  updateTaskByUuid,
+  deleteTaskByUuid,
+  addChannelsToTaskByUuid,
+  removeChannelsFromTaskByUuid,
+  toggleTaskChannelByUuid,
+
+  // Internal only - for message processing (needs to be fast)
+  getTasksForChannel  // Used internally by message handler
+
+  // NOT EXPOSED - Internal functions using integer IDs:
+  // - getTask (internal only)
+  // - updateTask (internal only)
+  // - deleteTask (internal only)
+  // - addChannelsToTask (internal only)
+  // - removeChannelsFromTask (internal only)
+  // - toggleTaskChannel (internal only)
 };

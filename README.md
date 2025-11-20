@@ -87,6 +87,8 @@ The service uses tRPC for type-safe APIs. All endpoints require the `X-Service-S
 
 ### Task Management Endpoints
 
+**Security Note**: All task endpoints use UUIDs instead of sequential IDs to prevent enumeration attacks. Tasks are identified by UUIDs like `550e8400-e29b-41d4-a716-446655440000`.
+
 #### Create Task
 ```typescript
 POST /trpc/tasks.create
@@ -102,6 +104,13 @@ POST /trpc/tasks.create
     "maxBuysPerToken": 1
   },
   "channelIds": ["channel_123", "channel_456"]  // Optional initial channels
+}
+
+// Response includes:
+{
+  "success": true,
+  "taskUuid": "550e8400-e29b-41d4-a716-446655440000",  // UUID for all future operations
+  "message": "Task created successfully"
 }
 ```
 
@@ -130,7 +139,7 @@ POST /trpc/tasks.list
 ```typescript
 POST /trpc/tasks.get
 {
-  "taskId": 123
+  "taskUuid": "550e8400-e29b-41d4-a716-446655440000"
 }
 ```
 
@@ -138,7 +147,7 @@ POST /trpc/tasks.get
 ```typescript
 POST /trpc/tasks.update
 {
-  "taskId": 123,
+  "taskUuid": "550e8400-e29b-41d4-a716-446655440000",
   "taskName": "Updated Name",  // Optional
   "isActive": true,            // Optional
   "settings": {                // Optional partial update
@@ -151,7 +160,7 @@ POST /trpc/tasks.update
 ```typescript
 POST /trpc/tasks.delete
 {
-  "taskId": 123
+  "taskUuid": "550e8400-e29b-41d4-a716-446655440000"
 }
 ```
 
@@ -159,20 +168,20 @@ POST /trpc/tasks.delete
 ```typescript
 POST /trpc/tasks.updateSingleField
 {
-  "taskId": 123,
+  "taskUuid": "550e8400-e29b-41d4-a716-446655440000",
   "update": { "taskName": "New Name" }  // Only ONE field at a time
 }
 
 // Examples of different field updates:
-{ "taskId": 123, "update": { "taskName": "My Trading Task" } }
-{ "taskId": 123, "update": { "isActive": false } }
-{ "taskId": 123, "update": { "autobuyAmount": 0.5 } }
-{ "taskId": 123, "update": { "slippage": 20 } }
-{ "taskId": 123, "update": { "priorityFee": 0.002 } }
-{ "taskId": 123, "update": { "maxMcap": 1000000 } }
-{ "taskId": 123, "update": { "maxMcap": null } }  // Clear filter
-{ "taskId": 123, "update": { "antiDuplicate": true } }
-{ "taskId": 123, "update": { "maxBuysPerToken": 3 } }
+{ "taskUuid": "550e8400-e29b-41d4-a716-446655440000", "update": { "taskName": "My Trading Task" } }
+{ "taskUuid": "550e8400-e29b-41d4-a716-446655440000", "update": { "isActive": false } }
+{ "taskUuid": "550e8400-e29b-41d4-a716-446655440000", "update": { "autobuyAmount": 0.5 } }
+{ "taskUuid": "550e8400-e29b-41d4-a716-446655440000", "update": { "slippage": 20 } }
+{ "taskUuid": "550e8400-e29b-41d4-a716-446655440000", "update": { "priorityFee": 0.002 } }
+{ "taskUuid": "550e8400-e29b-41d4-a716-446655440000", "update": { "maxMcap": 1000000 } }
+{ "taskUuid": "550e8400-e29b-41d4-a716-446655440000", "update": { "maxMcap": null } }  // Clear filter
+{ "taskUuid": "550e8400-e29b-41d4-a716-446655440000", "update": { "antiDuplicate": true } }
+{ "taskUuid": "550e8400-e29b-41d4-a716-446655440000", "update": { "maxBuysPerToken": 3 } }
 
 // Response format (raw data, no formatting):
 {
@@ -188,7 +197,7 @@ This endpoint automatically detects which field to update based on the input sha
 ```typescript
 POST /trpc/tasks.addChannels
 {
-  "taskId": 123,
+  "taskUuid": "550e8400-e29b-41d4-a716-446655440000",
   "channelIds": ["channel_789"]  // Array, but can contain single element
 }
 ```
@@ -199,7 +208,7 @@ Perfect for adding one channel at a time from Telegram bot buttons.
 ```typescript
 POST /trpc/tasks.removeChannels
 {
-  "taskId": 123,
+  "taskUuid": "550e8400-e29b-41d4-a716-446655440000",
   "channelIds": ["channel_456"]  // Array, but can contain single element
 }
 ```
@@ -210,7 +219,7 @@ Perfect for removing one channel at a time from Telegram bot buttons.
 ```typescript
 POST /trpc/tasks.toggleChannel
 {
-  "taskId": 123,
+  "taskUuid": "550e8400-e29b-41d4-a716-446655440000",
   "channelId": "channel_123",  // Single channel ID (not array)
   "isActive": false  // true to enable, false to disable
 }

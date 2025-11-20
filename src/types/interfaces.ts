@@ -18,7 +18,8 @@ export type TaskSettings = {
 
 // User task record
 export type Task = {
-  id: number;
+  id: number;           // Internal ID for DB relations
+  uuid: string;         // Public UUID for API access
   userId: string;
   taskName: string;
   isActive: boolean;

@@ -14,6 +14,7 @@ const migration: Migration = {
       db.run(`
         CREATE TABLE IF NOT EXISTS tasks (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
+          uuid TEXT UNIQUE NOT NULL,         -- Public UUID for API access
           user_id TEXT NOT NULL,
           task_name TEXT NOT NULL,
           is_active INTEGER DEFAULT 1,
@@ -46,7 +47,14 @@ const migration: Migration = {
                 if (err) {
                   reject(err);
                 } else {
-                  resolve();
+                  // Add index for UUID lookups
+                  db.run(`CREATE INDEX idx_tasks_uuid ON tasks(uuid)`, (err) => {
+                    if (err) {
+                      reject(err);
+                    } else {
+                      resolve();
+                    }
+                  });
                 }
               });
             }
