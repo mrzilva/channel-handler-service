@@ -6,7 +6,6 @@
 import { z } from 'zod';
 import { router, protectedProcedure } from '../trpc';
 import { TRPCError } from '@trpc/server';
-import type { Router } from '@trpc/server';
 import { taskRepo } from '../../database/repositories/taskRepo';
 import logger from '../../utils/logger';
 import type { TaskSettings } from '../../types/interfaces';
@@ -23,7 +22,7 @@ const taskSettingsSchema = z.object({
   antiDuplicate: z.boolean().default(true),
   maxBuysPerToken: z.number().min(1).max(10).default(1)
 });
-export const taskRouter: Router<any> = router({
+export const taskRouter = router({
   /**
    * Create a new task
    */
