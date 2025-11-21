@@ -1,5 +1,5 @@
 import { ApolloClient, NormalizedCacheObject } from "@apollo/client/core";
-import graphqlLogger from "../../utils/graphql-logger";
+import graphqlLogger from "./graphql-logger";
 
 /**
  * Wraps an Apollo client operation with logging
@@ -34,9 +34,9 @@ export function createLoggingClient(client: ApolloClient<NormalizedCacheObject>,
           const variables = args[0]?.variables || {};
 
           return graphqlLogger.trackOperation(
-            userId, 
-            `${prop.toString()}:${operationName}`, 
-            variables, 
+            userId,
+            `${prop.toString()}:${operationName}`,
+            variables,
             async () => {
               const result = await originalProperty.apply(target, args);
               // Log the result before returning it

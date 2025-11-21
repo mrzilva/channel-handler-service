@@ -67,6 +67,9 @@ const client = ({ accessToken, systemSign = false, userId }: ClientParams) => {
     URLws = URL.replace(/^http/, "ws");
   }
 
+
+  console.log("Creating GraphQL client with headers:", headers);
+
   // HTTP Link for queries and mutations
   const httpLink = new HttpLink({
     uri: URL,
@@ -98,7 +101,7 @@ const client = ({ accessToken, systemSign = false, userId }: ClientParams) => {
 
         error: (error) => {
           // console.error("WebSocket error:", error, typeof error, JSON.stringify(error));
-          logger.error("WebSocket error:", { error});
+          logger.error("WebSocket error:", { error });
         },
       },
     })
@@ -120,9 +123,9 @@ const client = ({ accessToken, systemSign = false, userId }: ClientParams) => {
   });
 
   // If userId is provided, wrap the client with logging
-  if (userId !== undefined) {
-    return createLoggingClient(apolloClient, userId);
-  }
+  // if (userId !== undefined) {
+  return createLoggingClient(apolloClient, 0);
+  // }
 
   return apolloClient;
 };

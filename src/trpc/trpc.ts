@@ -51,4 +51,4 @@ export const protectedProcedure = t.procedure.use(
       }
     });
   })
-);
+) as typeof t.procedure;

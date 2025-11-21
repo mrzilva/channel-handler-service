@@ -85,10 +85,10 @@ export async function getUserTasks(userId: string): Promise<TaskWithChannels[]> 
   return new Promise((resolve, reject) => {
     const db = getDatabase();
 
-    // Get tasks
+    // Get tasks (exclude templates)
     db.all(`
       SELECT * FROM tasks
-      WHERE user_id = ?
+      WHERE user_id = ? AND (is_template = 0 OR is_template IS NULL)
       ORDER BY created_at DESC
     `, [userId], (err, taskRows: any[]) => {
       if (err) {
@@ -124,10 +124,11 @@ export async function getUserTasks(userId: string): Promise<TaskWithChannels[]> 
 
           return {
             id: row.id,
-            uuid: row.uuid,  // Add UUID field
+            uuid: row.uuid,
             userId: row.user_id,
             taskName: row.task_name,
             isActive: row.is_active === 1,
+            isTemplate: row.is_template === 1,
             settings: {
               autobuyAmount: row.autobuy_amount,
               maxMcap: row.max_mcap,
@@ -193,10 +194,11 @@ export async function getTask(taskId: number): Promise<TaskWithChannels | null> 
 
         const task: TaskWithChannels = {
           id: row.id,
-          uuid: row.uuid,  // Add UUID field
+          uuid: row.uuid,
           userId: row.user_id,
           taskName: row.task_name,
           isActive: row.is_active === 1,
+          isTemplate: row.is_template === 1,
           settings: {
             autobuyAmount: row.autobuy_amount,
             maxMcap: row.max_mcap,
@@ -267,6 +269,7 @@ export async function getTaskByUuid(uuid: string): Promise<TaskWithChannels | nu
           userId: row.user_id,
           taskName: row.task_name,
           isActive: row.is_active === 1,
+          isTemplate: row.is_template === 1,
           settings: {
             autobuyAmount: row.autobuy_amount,
             maxMcap: row.max_mcap,
@@ -603,9 +606,11 @@ export async function getTasksForChannel(channelId: string): Promise<TaskWithCha
       // Note: We only need the settings for execution, not all channels
       const tasks = taskRows.map(row => ({
         id: row.id,
+        uuid: row.uuid,
         userId: row.user_id,
         taskName: row.task_name,
         isActive: true,
+        isTemplate: row.is_template === 1,
         settings: {
           autobuyAmount: row.autobuy_amount,
           maxMcap: row.max_mcap,
@@ -678,6 +683,163 @@ export async function toggleTaskChannelByUuid(uuid: string, channelId: string, i
   });
 }
 
+/**
+ * Get or create a template (draft task) for a user
+ * User can only have one template at a time
+ * If template exists, return it. If not, create a new one with defaults.
+ */
+export async function getOrCreateTemplate(userId: string): Promise<TaskWithChannels> {
+  return new Promise((resolve, reject) => {
+    const db = getDatabase();
+
+    // First check if user already has a template
+    db.get(`
+      SELECT * FROM tasks
+      WHERE user_id = ? AND is_template = 1
+    `, [userId], async (err, row: any) => {
+      if (err) {
+        logger.error('Failed to check for existing template', err);
+        reject(err);
+        return;
+      }
+
+      if (row) {
+        // Template exists, return it with channels
+        try {
+          const template = await getTaskByUuid(row.uuid);
+          if (template) {
+            resolve(template);
+          } else {
+            reject(new Error('Template not found'));
+          }
+        } catch (e) {
+          reject(e);
+        }
+        return;
+      }
+
+      // No template exists, create a new one with defaults
+      const uuid = randomUUID();
+      const defaultSettings: TaskSettings = {
+        autobuyAmount: 0.1,
+        slippage: 15,
+        priorityFee: 0.001,
+        antiDuplicate: true,
+        maxBuysPerToken: 1
+      };
+
+      db.run(`
+        INSERT INTO tasks (
+          uuid, user_id, task_name, is_active, is_template,
+          autobuy_amount, slippage, priority_fee, anti_duplicate, max_buys_per_token
+        ) VALUES (?, ?, ?, 0, 1, ?, ?, ?, ?, ?)
+      `, [
+        uuid,
+        userId,
+        'New Task',  // Default name
+        defaultSettings.autobuyAmount,
+        defaultSettings.slippage,
+        defaultSettings.priorityFee,
+        defaultSettings.antiDuplicate ? 1 : 0,
+        defaultSettings.maxBuysPerToken
+      ], function(err) {
+        if (err) {
+          logger.error('Failed to create template', err);
+          reject(err);
+          return;
+        }
+
+        logger.info('Template created', { uuid, userId });
+
+        // Return the newly created template
+        const template: TaskWithChannels = {
+          id: this.lastID,
+          uuid,
+          userId,
+          taskName: 'New Task',
+          isActive: false,
+          isTemplate: true,
+          settings: defaultSettings,
+          channels: [],
+          createdAt: new Date(),
+          updatedAt: new Date()
+        };
+
+        resolve(template);
+      });
+    });
+  });
+}
+
+/**
+ * Confirm a template (convert it to a real task)
+ * Sets is_template to false and is_active to true
+ */
+export async function confirmTemplate(uuid: string, userId: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const db = getDatabase();
+
+    db.run(`
+      UPDATE tasks
+      SET is_template = 0, is_active = 1, updated_at = CURRENT_TIMESTAMP
+      WHERE uuid = ? AND user_id = ? AND is_template = 1
+    `, [uuid, userId], function(err) {
+      if (err) {
+        logger.error('Failed to confirm template', err);
+        reject(err);
+        return;
+      }
+
+      if (this.changes === 0) {
+        reject(new Error('Template not found or already confirmed'));
+        return;
+      }
+
+      logger.info('Template confirmed as task', { uuid, userId });
+      resolve();
+    });
+  });
+}
+
+/**
+ * Delete user's template (if exists)
+ */
+export async function deleteTemplate(userId: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const db = getDatabase();
+
+    // First get the template's internal ID to delete associated channels
+    db.get(`SELECT id FROM tasks WHERE user_id = ? AND is_template = 1`, [userId], (err, row: any) => {
+      if (err) {
+        logger.error('Failed to find template', err);
+        reject(err);
+        return;
+      }
+
+      if (!row) {
+        // No template to delete, that's fine
+        resolve();
+        return;
+      }
+
+      db.serialize(() => {
+        // Delete task_channels first
+        db.run(`DELETE FROM task_channels WHERE task_id = ?`, [row.id]);
+        // Then delete the template
+        db.run(`DELETE FROM tasks WHERE id = ?`, [row.id], (err) => {
+          if (err) {
+            logger.error('Failed to delete template', err);
+            reject(err);
+          } else {
+            logger.info('Template deleted', { userId });
+            resolve();
+          }
+        });
+      });
+    });
+  });
+}
+
 // Export as object for consistent access
 // Only expose UUID-based functions for external API access
 // Integer ID functions are kept internal for database operations only
@@ -691,6 +853,11 @@ export const taskRepo = {
   addChannelsToTaskByUuid,
   removeChannelsFromTaskByUuid,
   toggleTaskChannelByUuid,
+
+  // Template functions
+  getOrCreateTemplate,
+  confirmTemplate,
+  deleteTemplate,
 
   // Internal only - for message processing (needs to be fast)
   getTasksForChannel  // Used internally by message handler

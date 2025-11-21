@@ -6,3 +6,4 @@ dist/*
 id_ed25519*
 *.log
 logs/
+*.sqlite

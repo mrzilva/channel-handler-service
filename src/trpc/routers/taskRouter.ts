@@ -12,7 +12,7 @@ import type { TaskSettings } from '../../types/interfaces';
 
 // Validation schema for task settings
 const taskSettingsSchema = z.object({
-  autobuyAmount: z.number().min(0.01).default(0.1),
+  autobuyAmount: z.number().min(0.001).default(0.1),
   maxMcap: z.number().optional(),
   minMcap: z.number().optional(),
   maxLp: z.number().optional(),
@@ -28,19 +28,13 @@ export const taskRouter = router({
    */
   create: protectedProcedure
     .input(z.object({
+      userId: z.string().min(1),
       taskName: z.string().min(1).max(100),
       settings: taskSettingsSchema,
       channelIds: z.array(z.string()).optional()
     }))
-    .mutation(async ({ input, ctx }) => {
+    .mutation(async ({ input }) => {
       try {
-        if (!ctx.userId) {
-          throw new TRPCError({
-            code: 'UNAUTHORIZED',
-            message: 'User ID is required'
-          });
-        }
-
         // Ensure all required fields have values (apply defaults from schema)
         const settingsWithDefaults: TaskSettings = {
           autobuyAmount: input.settings.autobuyAmount || 0.1,
@@ -55,13 +49,13 @@ export const taskRouter = router({
         };
 
         const taskUuid = await taskRepo.createTask(
-          ctx.userId,
+          input.userId,
           input.taskName,
           settingsWithDefaults,
           input.channelIds || []
         );
 
-        logger.info('Task created', { taskUuid, userId: ctx.userId, taskName: input.taskName });
+        logger.info('Task created', { taskUuid, userId: input.userId, taskName: input.taskName });
 
         return {
           success: true,
@@ -82,24 +76,18 @@ export const taskRouter = router({
    */
   list: protectedProcedure
     .input(z.object({
+      userId: z.string().min(1),
       page: z.number().min(1).default(1),
       limit: z.number().min(1).max(100).default(10)
-    }).optional())
-    .query(async ({ ctx, input }) => {
+    }))
+    .query(async ({ input }) => {
       try {
-        if (!ctx.userId) {
-          throw new TRPCError({
-            code: 'UNAUTHORIZED',
-            message: 'User ID is required'
-          });
-        }
-
-        const page = input?.page || 1;
-        const limit = input?.limit || 10;
+        const page = input.page;
+        const limit = input.limit;
         const offset = (page - 1) * limit;
 
         // Get all tasks to calculate total
-        const allTasks = await taskRepo.getUserTasks(ctx.userId);
+        const allTasks = await taskRepo.getUserTasks(input.userId);
         const totalCount = allTasks.length;
         const totalPages = Math.ceil(totalCount / limit);
 
@@ -130,9 +118,10 @@ export const taskRouter = router({
    */
   get: protectedProcedure
     .input(z.object({
+      userId: z.string().min(1),
       taskUuid: z.string().uuid()  // Validate UUID format
     }))
-    .query(async ({ input, ctx }) => {
+    .query(async ({ input }) => {
       try {
         const task = await taskRepo.getTaskByUuid(input.taskUuid);
 
@@ -144,7 +133,7 @@ export const taskRouter = router({
         }
 
         // Verify ownership
-        if (task.userId !== ctx.userId) {
+        if (task.userId !== input.userId) {
           throw new TRPCError({
             code: 'FORBIDDEN',
             message: 'You do not have access to this task'
@@ -172,16 +161,17 @@ export const taskRouter = router({
    */
   update: protectedProcedure
     .input(z.object({
+      userId: z.string().min(1),
       taskUuid: z.string().uuid(),  // Change to UUID
       taskName: z.string().min(1).max(100).optional(),
       isActive: z.boolean().optional(),
       settings: taskSettingsSchema.partial().optional()
     }))
-    .mutation(async ({ input, ctx }) => {
+    .mutation(async ({ input }) => {
       try {
         // Verify ownership
         const task = await taskRepo.getTaskByUuid(input.taskUuid);
-        if (!task || task.userId !== ctx.userId) {
+        if (!task || task.userId !== input.userId) {
           throw new TRPCError({
             code: 'FORBIDDEN',
             message: 'You do not have access to this task'
@@ -194,7 +184,7 @@ export const taskRouter = router({
           settings: input.settings
         });
 
-        logger.info('Task updated', { taskUuid: input.taskUuid, userId: ctx.userId });
+        logger.info('Task updated', { taskUuid: input.taskUuid, userId: input.userId });
 
         return {
           success: true,
@@ -217,13 +207,14 @@ export const taskRouter = router({
    */
   delete: protectedProcedure
     .input(z.object({
+      userId: z.string().min(1),
       taskUuid: z.string().uuid()  // Change to UUID
     }))
-    .mutation(async ({ input, ctx }) => {
+    .mutation(async ({ input }) => {
       try {
         // Verify ownership
         const task = await taskRepo.getTaskByUuid(input.taskUuid);
-        if (!task || task.userId !== ctx.userId) {
+        if (!task || task.userId !== input.userId) {
           throw new TRPCError({
             code: 'FORBIDDEN',
             message: 'You do not have access to this task'
@@ -232,7 +223,7 @@ export const taskRouter = router({
 
         await taskRepo.deleteTaskByUuid(input.taskUuid);
 
-        logger.info('Task deleted', { taskUuid: input.taskUuid, userId: ctx.userId });
+        logger.info('Task deleted', { taskUuid: input.taskUuid, userId: input.userId });
 
         return {
           success: true,
@@ -255,14 +246,15 @@ export const taskRouter = router({
    */
   addChannels: protectedProcedure
     .input(z.object({
+      userId: z.string().min(1),
       taskUuid: z.string().uuid(),
       channelIds: z.array(z.string())
     }))
-    .mutation(async ({ input, ctx }) => {
+    .mutation(async ({ input }) => {
       try {
         // Verify ownership
         const task = await taskRepo.getTaskByUuid(input.taskUuid);
-        if (!task || task.userId !== ctx.userId) {
+        if (!task || task.userId !== input.userId) {
           throw new TRPCError({
             code: 'FORBIDDEN',
             message: 'You do not have access to this task'
@@ -297,14 +289,15 @@ export const taskRouter = router({
    */
   removeChannels: protectedProcedure
     .input(z.object({
+      userId: z.string().min(1),
       taskUuid: z.string().uuid(),
       channelIds: z.array(z.string())
     }))
-    .mutation(async ({ input, ctx }) => {
+    .mutation(async ({ input }) => {
       try {
         // Verify ownership
         const task = await taskRepo.getTaskByUuid(input.taskUuid);
-        if (!task || task.userId !== ctx.userId) {
+        if (!task || task.userId !== input.userId) {
           throw new TRPCError({
             code: 'FORBIDDEN',
             message: 'You do not have access to this task'
@@ -339,26 +332,20 @@ export const taskRouter = router({
    */
   executionHistory: protectedProcedure
     .input(z.object({
+      userId: z.string().min(1),
       page: z.number().min(1).default(1),
       limit: z.number().min(1).max(100).default(10)
-    }).optional())
-    .query(async ({ ctx, input }) => {
+    }))
+    .query(async ({ input }) => {
       try {
-        if (!ctx.userId) {
-          throw new TRPCError({
-            code: 'UNAUTHORIZED',
-            message: 'User ID is required'
-          });
-        }
-
-        const page = input?.page || 1;
-        const limit = input?.limit || 10;
+        const page = input.page;
+        const limit = input.limit;
         const offset = (page - 1) * limit;
 
         // Import execution repo
         const { getUserExecutions } = await import('../../database/repositories/executionRepo');
 
-        const result = await getUserExecutions(ctx.userId, limit, offset);
+        const result = await getUserExecutions(input.userId, limit, offset);
         const totalPages = Math.ceil(result.total / limit);
 
         return {
@@ -385,15 +372,16 @@ export const taskRouter = router({
    */
   toggleChannel: protectedProcedure
     .input(z.object({
+      userId: z.string().min(1),
       taskUuid: z.string().uuid(),
       channelId: z.string(),
       isActive: z.boolean()
     }))
-    .mutation(async ({ input, ctx }) => {
+    .mutation(async ({ input }) => {
       try {
         // Verify ownership
         const task = await taskRepo.getTaskByUuid(input.taskUuid);
-        if (!task || task.userId !== ctx.userId) {
+        if (!task || task.userId !== input.userId) {
           throw new TRPCError({
             code: 'FORBIDDEN',
             message: 'You do not have access to this task'
@@ -431,6 +419,7 @@ export const taskRouter = router({
    */
   updateSingleField: protectedProcedure
     .input(z.object({
+      userId: z.string().min(1),
       taskUuid: z.string().uuid(),
       update: z.union([
         // Task-level fields
@@ -438,7 +427,7 @@ export const taskRouter = router({
         z.object({ isActive: z.boolean() }),
 
         // Settings fields
-        z.object({ autobuyAmount: z.number().min(0.01) }),
+        z.object({ autobuyAmount: z.number().min(0.001) }),
         z.object({ slippage: z.number().min(0.1).max(100) }),
         z.object({ priorityFee: z.number().min(0) }),
         z.object({ maxMcap: z.number().min(0).nullable() }),
@@ -449,15 +438,8 @@ export const taskRouter = router({
         z.object({ maxBuysPerToken: z.number().min(1).max(10) })
       ])
     }))
-    .mutation(async ({ input, ctx }) => {
+    .mutation(async ({ input }) => {
       try {
-        if (!ctx.userId) {
-          throw new TRPCError({
-            code: 'UNAUTHORIZED',
-            message: 'User ID is required'
-          });
-        }
-
         // Verify task ownership
         const task = await taskRepo.getTaskByUuid(input.taskUuid);
         if (!task) {
@@ -467,7 +449,7 @@ export const taskRouter = router({
           });
         }
 
-        if (task.userId !== ctx.userId) {
+        if (task.userId !== input.userId) {
           throw new TRPCError({
             code: 'FORBIDDEN',
             message: 'You do not have access to this task'
@@ -506,7 +488,7 @@ export const taskRouter = router({
           taskUuid: input.taskUuid,
           field: fieldName,
           value,
-          userId: ctx.userId
+          userId: input.userId
         });
 
         // Return raw data - let the client handle formatting
@@ -522,6 +504,120 @@ export const taskRouter = router({
         throw new TRPCError({
           code: 'INTERNAL_SERVER_ERROR',
           message: 'Failed to update field'
+        });
+      }
+    }),
+
+  /**
+   * Get or create a template (draft task)
+   * User can only have one template at a time
+   * Returns existing template if one exists, otherwise creates a new one with defaults
+   */
+  getOrCreateTemplate: protectedProcedure
+    .input(z.object({
+      userId: z.string().min(1)
+    }))
+    .mutation(async ({ input }) => {
+      try {
+        const template = await taskRepo.getOrCreateTemplate(input.userId);
+
+        logger.info('Template retrieved/created', {
+          taskUuid: template.uuid,
+          userId: input.userId,
+          isNew: template.createdAt.getTime() > Date.now() - 1000  // Created in last second
+        });
+
+        return {
+          success: true,
+          template,
+          message: 'Template ready'
+        };
+      } catch (error) {
+        logger.error('Failed to get/create template', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Failed to get or create template'
+        });
+      }
+    }),
+
+  /**
+   * Confirm a template (convert to real task)
+   * Sets is_template to false and is_active to true
+   */
+  confirmTemplate: protectedProcedure
+    .input(z.object({
+      userId: z.string().min(1),
+      taskUuid: z.string().uuid()
+    }))
+    .mutation(async ({ input }) => {
+      try {
+        // Verify this is the user's template
+        const task = await taskRepo.getTaskByUuid(input.taskUuid);
+
+        if (!task) {
+          throw new TRPCError({
+            code: 'NOT_FOUND',
+            message: 'Template not found'
+          });
+        }
+
+        if (task.userId !== input.userId) {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: 'You do not have access to this template'
+          });
+        }
+
+        if (!task.isTemplate) {
+          throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message: 'This task is already confirmed'
+          });
+        }
+
+        await taskRepo.confirmTemplate(input.taskUuid, input.userId);
+
+        logger.info('Template confirmed as task', { taskUuid: input.taskUuid, userId: input.userId });
+
+        return {
+          success: true,
+          taskUuid: input.taskUuid,
+          message: 'Task created successfully'
+        };
+      } catch (error) {
+        if (error instanceof TRPCError) throw error;
+
+        logger.error('Failed to confirm template', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Failed to confirm template'
+        });
+      }
+    }),
+
+  /**
+   * Delete user's template (discard draft)
+   */
+  deleteTemplate: protectedProcedure
+    .input(z.object({
+      userId: z.string().min(1)
+    }))
+    .mutation(async ({ input }) => {
+      try {
+        await taskRepo.deleteTemplate(input.userId);
+
+        logger.info('Template deleted', { userId: input.userId });
+
+        return {
+          success: true,
+          message: 'Template deleted'
+        };
+      } catch (error) {
+        logger.error('Failed to delete template', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Failed to delete template'
         });
       }
     })

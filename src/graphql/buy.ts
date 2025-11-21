@@ -8,6 +8,8 @@ import client from "./graphql-client";
 import { getLoginInfo } from "./auth";
 import { QuickBuyMutationMutation, QuickBuyMutationMutationVariables } from "../types/graphql";
 
+export const NativeSOL = "11111111111111111111111111111111";
+
 /**
  * Quick buy mutation
  */
@@ -44,9 +46,10 @@ const quickBuyMutation = gql`
  * Execute buy - simple wrapper
  * Caller handles all logic, this just executes
  */
-export async function buy(userId: number, request: any) {
+export async function buy(userId: number, request: QuickBuyMutationMutationVariables["request"]) {
   // Get auth token for user
   const { accessToken } = await getLoginInfo(userId);
+  console.log("Access Token:", accessToken);
 
   // Execute buy
   const result = await client({ accessToken, userId }).mutate<QuickBuyMutationMutation, QuickBuyMutationMutationVariables>({
@@ -71,12 +74,20 @@ export async function executeBuyMutation(
 ): Promise<{ success: boolean; transactionId?: string; error?: string }> {
   try {
 
-    const request = {
-      tokenAddress,
-      amount: buyAmount,
-      slippage,
-      priorityFee
+    const request: QuickBuyMutationMutationVariables["request"] = {
+      tokenIn: NativeSOL,
+      tokenOut: tokenAddress,
+      amountIn: {
+        amount: buyAmount.toString(),
+      },
+      extra: {
+        slippage: slippage,
+        tip: priorityFee
+        // mevTip: antimev_tip_buy?.toNumber(),
+        // bypassDublicateGuard: byPassBuyGuard,
+      },
     };
+
 
     const result = await buy(userId, request);
 

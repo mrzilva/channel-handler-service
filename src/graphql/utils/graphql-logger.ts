@@ -1,5 +1,6 @@
-import { v4 as uuidv4 } from "uuid";
-import logger from "./logger";
+import { randomUUID } from "crypto";
+import logger from "../../utils/logger";
+// import { admins } from "../commands/admin/commands/whitelist";
 // top level, sub failai naudoja
 import dotenv from "dotenv";
 //read from env
@@ -35,7 +36,7 @@ class GraphQLLogger {
    * @returns Request ID for tracking
    */
   startRequest(userId: number): string {
-    const requestId = uuidv4();
+    const requestId = randomUUID();
     this.requests.set(requestId, {
       userId,
       operations: [],
@@ -69,13 +70,13 @@ class GraphQLLogger {
    */
   logResult(userId: number, functionName: string, result: any): void {
     // Log results for admin users or when LOG_ALL is true
-    /*if (admins.includes(userId.toString()) || logAllResponses) {
-      logger.debug(`GraphQL Result for user ${userId} - ${functionName}:`, {
-        data: result?.data,
-        errors: result?.errors,
-        extensions: result?.extensions,
-      });
-  }*/
+    // if (admins.includes(userId.toString()) || logAllResponses) {
+    logger.debug(`GraphQL Result for user ${userId} - ${functionName}:`, {
+      data: result?.data,
+      errors: result?.errors,
+      extensions: result?.extensions,
+    });
+    // }
   }
 
   /**
@@ -91,12 +92,12 @@ class GraphQLLogger {
     const duration = endTime - request.startTime;
 
     // Always log operations for admin users
-    /*if (admins.includes(request.userId.toString()) || logAllRequests) {
-      logger.debug(`GraphQL Request Log for user ${request.userId} (took ${duration}ms):`, {
-        operations: request.operations,
-        totalTime: duration,
-      });
-    }*/
+    // if (admins.includes(request.userId.toString()) || logAllRequests) {
+    logger.debug(`GraphQL Request Log for user ${request.userId} (took ${duration}ms):`, {
+      operations: request.operations,
+      totalTime: duration,
+    });
+    // }
 
     // Remove the request from tracking
     this.requests.delete(requestId);

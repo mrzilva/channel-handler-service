@@ -23,6 +23,7 @@ export type Task = {
   userId: string;
   taskName: string;
   isActive: boolean;
+  isTemplate: boolean;  // True if this is a draft/template, false if confirmed task
   settings: TaskSettings;
   createdAt: Date;
   updatedAt: Date;

@@ -83,16 +83,109 @@ pnpm generate-session
 
 ## API Documentation
 
-The service uses tRPC for type-safe APIs. All endpoints require the `X-Service-Secret` header for authentication.
+The service uses tRPC for type-safe APIs.
+
+### Authentication
+
+All endpoints require:
+- **Header**: `x-service-secret` - Authenticates the calling service
+- **Input**: `userId` - Identifies the user making the request (included in every request payload)
+
+```typescript
+// tRPC Client Setup
+import { createTRPCProxyClient, httpBatchLink } from '@trpc/client';
+import type { AppRouter } from 'channel-handler-service/trpc';
+
+export const client = createTRPCProxyClient<AppRouter>({
+  links: [
+    httpBatchLink({
+      url: 'http://localhost:3001/trpc',
+      headers: {
+        'x-service-secret': process.env.SERVICE_SECRET!,
+      },
+    }),
+  ],
+});
+
+// Usage - userId is part of every request
+const tasks = await client.tasks.list.query({
+  userId: telegramUserId,
+  page: 1,
+  limit: 10
+});
+```
 
 ### Task Management Endpoints
 
 **Security Note**: All task endpoints use UUIDs instead of sequential IDs to prevent enumeration attacks. Tasks are identified by UUIDs like `550e8400-e29b-41d4-a716-446655440000`.
 
-#### Create Task
+#### Template System (for Telegram Bots)
+
+The template system allows users to create draft tasks that can be configured before being saved:
+
+**Get or Create Template** - Returns existing template or creates new one with defaults:
+```typescript
+POST /trpc/tasks.getOrCreateTemplate
+{
+  "userId": "123456789"
+}
+
+// Response:
+{
+  "success": true,
+  "template": {
+    "uuid": "550e8400-e29b-41d4-a716-446655440000",
+    "taskName": "New Task",
+    "isTemplate": true,
+    "isActive": false,
+    "settings": { /* default settings */ },
+    "channels": []
+  },
+  "message": "Template ready"
+}
+```
+
+**Key behaviors:**
+- User can only have **1 template at a time**
+- Calling again returns the **same template** (doesn't create new one)
+- Previous settings are preserved
+- Use `updateSingleField` to configure the template
+
+**Confirm Template** - Convert template to real task:
+```typescript
+POST /trpc/tasks.confirmTemplate
+{
+  "userId": "123456789",
+  "taskUuid": "550e8400-e29b-41d4-a716-446655440000"
+}
+
+// Response:
+{
+  "success": true,
+  "taskUuid": "550e8400-e29b-41d4-a716-446655440000",
+  "message": "Task created successfully"
+}
+```
+
+**Delete Template** - Discard draft without saving:
+```typescript
+POST /trpc/tasks.deleteTemplate
+{
+  "userId": "123456789"
+}
+```
+
+**Telegram Bot Flow:**
+1. User clicks "New Task" → `getOrCreateTemplate` → Show template config menu
+2. User clicks settings buttons → `updateSingleField` for each change
+3. User clicks "Save" → `confirmTemplate` → Task is now active
+4. User clicks "Cancel" → `deleteTemplate` → Draft discarded
+
+#### Create Task (Direct)
 ```typescript
 POST /trpc/tasks.create
 {
+  "userId": "123456789",  // Required: Telegram user ID
   "taskName": "My Trading Task",
   "settings": {
     "autobuyAmount": 0.1,
@@ -118,6 +211,7 @@ POST /trpc/tasks.create
 ```typescript
 POST /trpc/tasks.list
 {
+  "userId": "123456789",  // Required
   "page": 1,      // Optional, default: 1
   "limit": 10     // Optional, default: 10, max: 100
 }
@@ -139,6 +233,7 @@ POST /trpc/tasks.list
 ```typescript
 POST /trpc/tasks.get
 {
+  "userId": "123456789",  // Required
   "taskUuid": "550e8400-e29b-41d4-a716-446655440000"
 }
 ```
@@ -147,6 +242,7 @@ POST /trpc/tasks.get
 ```typescript
 POST /trpc/tasks.update
 {
+  "userId": "123456789",  // Required
   "taskUuid": "550e8400-e29b-41d4-a716-446655440000",
   "taskName": "Updated Name",  // Optional
   "isActive": true,            // Optional
@@ -160,6 +256,7 @@ POST /trpc/tasks.update
 ```typescript
 POST /trpc/tasks.delete
 {
+  "userId": "123456789",  // Required
   "taskUuid": "550e8400-e29b-41d4-a716-446655440000"
 }
 ```
@@ -168,20 +265,21 @@ POST /trpc/tasks.delete
 ```typescript
 POST /trpc/tasks.updateSingleField
 {
+  "userId": "123456789",  // Required
   "taskUuid": "550e8400-e29b-41d4-a716-446655440000",
   "update": { "taskName": "New Name" }  // Only ONE field at a time
 }
 
 // Examples of different field updates:
-{ "taskUuid": "550e8400-e29b-41d4-a716-446655440000", "update": { "taskName": "My Trading Task" } }
-{ "taskUuid": "550e8400-e29b-41d4-a716-446655440000", "update": { "isActive": false } }
-{ "taskUuid": "550e8400-e29b-41d4-a716-446655440000", "update": { "autobuyAmount": 0.5 } }
-{ "taskUuid": "550e8400-e29b-41d4-a716-446655440000", "update": { "slippage": 20 } }
-{ "taskUuid": "550e8400-e29b-41d4-a716-446655440000", "update": { "priorityFee": 0.002 } }
-{ "taskUuid": "550e8400-e29b-41d4-a716-446655440000", "update": { "maxMcap": 1000000 } }
-{ "taskUuid": "550e8400-e29b-41d4-a716-446655440000", "update": { "maxMcap": null } }  // Clear filter
-{ "taskUuid": "550e8400-e29b-41d4-a716-446655440000", "update": { "antiDuplicate": true } }
-{ "taskUuid": "550e8400-e29b-41d4-a716-446655440000", "update": { "maxBuysPerToken": 3 } }
+{ "userId": "123456789", "taskUuid": "550e8400-...", "update": { "taskName": "My Trading Task" } }
+{ "userId": "123456789", "taskUuid": "550e8400-...", "update": { "isActive": false } }
+{ "userId": "123456789", "taskUuid": "550e8400-...", "update": { "autobuyAmount": 0.5 } }
+{ "userId": "123456789", "taskUuid": "550e8400-...", "update": { "slippage": 20 } }
+{ "userId": "123456789", "taskUuid": "550e8400-...", "update": { "priorityFee": 0.002 } }
+{ "userId": "123456789", "taskUuid": "550e8400-...", "update": { "maxMcap": 1000000 } }
+{ "userId": "123456789", "taskUuid": "550e8400-...", "update": { "maxMcap": null } }  // Clear filter
+{ "userId": "123456789", "taskUuid": "550e8400-...", "update": { "antiDuplicate": true } }
+{ "userId": "123456789", "taskUuid": "550e8400-...", "update": { "maxBuysPerToken": 3 } }
 
 // Response format (raw data, no formatting):
 {
@@ -197,6 +295,7 @@ This endpoint automatically detects which field to update based on the input sha
 ```typescript
 POST /trpc/tasks.addChannels
 {
+  "userId": "123456789",  // Required
   "taskUuid": "550e8400-e29b-41d4-a716-446655440000",
   "channelIds": ["channel_789"]  // Array, but can contain single element
 }
@@ -208,6 +307,7 @@ Perfect for adding one channel at a time from Telegram bot buttons.
 ```typescript
 POST /trpc/tasks.removeChannels
 {
+  "userId": "123456789",  // Required
   "taskUuid": "550e8400-e29b-41d4-a716-446655440000",
   "channelIds": ["channel_456"]  // Array, but can contain single element
 }
@@ -219,6 +319,7 @@ Perfect for removing one channel at a time from Telegram bot buttons.
 ```typescript
 POST /trpc/tasks.toggleChannel
 {
+  "userId": "123456789",  // Required
   "taskUuid": "550e8400-e29b-41d4-a716-446655440000",
   "channelId": "channel_123",  // Single channel ID (not array)
   "isActive": false  // true to enable, false to disable
@@ -231,6 +332,7 @@ POST /trpc/tasks.toggleChannel
 ```typescript
 POST /trpc/tasks.executionHistory
 {
+  "userId": "123456789",  // Required
   "page": 1,
   "limit": 20
 }
@@ -279,13 +381,17 @@ POST /trpc/channels.get
 
 ### Admin Endpoints
 
+**Note**: Admin endpoints check if the `userId` is in the `ADMIN_USER_IDS` environment variable.
+
 #### Add Channel to Public List
 ```typescript
 POST /trpc/admin.addChannel
 {
+  "userId": "123456789",  // Required: Must be an admin user
   "inviteLink": "@channelname",
   "displayName": "Channel Name",
-  "description": "Optional description"
+  "description": "Optional description",
+  "promoted": true  // Optional: Mark as promoted channel (default: false)
 }
 ```
 
@@ -293,6 +399,7 @@ POST /trpc/admin.addChannel
 ```typescript
 POST /trpc/admin.removeChannel
 {
+  "userId": "123456789",  // Required: Must be an admin user
   "channelId": "channel_123"
 }
 ```
@@ -301,6 +408,7 @@ POST /trpc/admin.removeChannel
 ```typescript
 POST /trpc/admin.toggleChannel
 {
+  "userId": "123456789",  // Required: Must be an admin user
   "channelId": "channel_123",
   "isActive": true
 }
@@ -310,6 +418,7 @@ POST /trpc/admin.toggleChannel
 ```typescript
 POST /trpc/admin.listChannels
 {
+  "userId": "123456789",  // Required: Must be an admin user
   "page": 1,
   "limit": 20
 }
@@ -510,11 +619,15 @@ pnpm type-check
 
 ## Security
 
-- **Authentication**: Service-to-service via `X-Service-Secret`
-- **Authorization**: Task ownership verification on all operations
+- **Authentication**: Service-to-service via `x-service-secret` header
+- **Authorization**:
+  - Task ownership: Verified by comparing `input.userId` with task's `userId`
+  - Admin operations: Checked via `isAdmin(input.userId)` against `ADMIN_USER_IDS`
+- **User Identification**: `userId` passed in request payload (not headers) for explicit, type-safe authorization
+- **UUID-based Tasks**: UUIDs prevent enumeration attacks
 - **Type Safety**: Full TypeScript with strict mode
 - **SQL Injection Prevention**: Parameterized queries only
-- **Input Validation**: Zod schemas for all inputs
+- **Input Validation**: Zod schemas for all inputs including userId validation
 
 ## Troubleshooting
 

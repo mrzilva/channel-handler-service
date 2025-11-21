@@ -14,6 +14,7 @@ import { initDatabase } from './database/init';
 import { channelStore } from './services/channelStore';
 import { mtprotoClient } from './mtproto/client';
 import { sessionManager } from './mtproto/sessionManager';
+import { generateSystemSignature } from './graphql/graphql-client';
 
 // Create Express app
 const app = express();
@@ -30,6 +31,17 @@ app.get('/', (_req, res) => {
     status: 'running',
     trpc: '/trpc'
   });
+});
+
+// Debug: Log raw request body before tRPC processes it
+app.use('/trpc', (req, _res, next) => {
+  logger.info('tRPC raw request', {
+    method: req.method,
+    url: req.url,
+    body: JSON.stringify(req.body),
+    query: JSON.stringify(req.query)
+  });
+  next();
 });
 
 // tRPC endpoint
@@ -104,6 +116,10 @@ async function startServer() {
       logger.info(`tRPC endpoint: http://localhost:${config.port}/trpc`);
       logger.info(`Health check: http://localhost:${config.port}/trpc/health.check`);
     });
+
+    // Start Apollo Client system signature
+    await generateSystemSignature();
+
 
     // Graceful shutdown
     process.on('SIGTERM', () => {

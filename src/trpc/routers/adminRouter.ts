@@ -11,6 +11,11 @@ import { channelStore } from '../../services/channelStore';
 import { mtprotoClient } from '../../mtproto/client';
 import logger from '../../utils/logger';
 import { channelRepo } from '../../database/repositories/channelRepo';
+import { config } from '../../config/env';
+
+function isAdmin(userId: string): boolean {
+  return config.adminUserIds ? config.adminUserIds.includes(userId) : false;
+}
 
 export const adminRouter = router({
   /**
@@ -18,15 +23,16 @@ export const adminRouter = router({
    */
   addChannel: protectedProcedure
     .input(z.object({
+      userId: z.string().min(1),
       inviteLink: z.string(),
       displayName: z.string(),
       description: z.string().optional(),
       promoted: z.boolean().optional()
     }))
-    .mutation(async ({ input, ctx }) => {
+    .mutation(async ({ input }) => {
       try {
         // Verify admin permission
-        if (!ctx.isAdmin) {
+        if (!isAdmin(input.userId)) {
           throw new TRPCError({
             code: 'FORBIDDEN',
             message: 'Admin permission required. User is not in admin list.'
@@ -62,7 +68,7 @@ export const adminRouter = router({
           input.displayName || channelInfo?.title || 'Unknown Channel',
           input.promoted || false,
           input.description,
-          ctx.userId || 'admin'
+          input.userId || 'admin'
         );
 
         // Get the newly added channel and update memory store efficiently
@@ -76,7 +82,7 @@ export const adminRouter = router({
             description: newChannel.description || null,
             isActive: newChannel.isActive,
             addedAt: newChannel.addedAt ? newChannel.addedAt.getTime() : Date.now(),
-            addedBy: ctx.userId || 'admin',
+            addedBy: input.userId || 'admin',
             promoted: newChannel.promoted
           });
         }
@@ -111,12 +117,13 @@ export const adminRouter = router({
    */
   removeChannel: protectedProcedure
     .input(z.object({
+      userId: z.string().min(1),
       channelId: z.string()
     }))
-    .mutation(async ({ input, ctx }) => {
+    .mutation(async ({ input }) => {
       try {
         // Verify admin permission
-        if (!ctx.isAdmin) {
+        if (!isAdmin(input.userId)) {
           throw new TRPCError({
             code: 'FORBIDDEN',
             message: 'Admin permission required. User is not in admin list.'
@@ -150,13 +157,14 @@ export const adminRouter = router({
    */
   toggleChannel: protectedProcedure
     .input(z.object({
+      userId: z.string().min(1),
       channelId: z.string(),
       isActive: z.boolean()
     }))
-    .mutation(async ({ input, ctx }) => {
+    .mutation(async ({ input }) => {
       try {
         // Verify admin permission
-        if (!ctx.isAdmin) {
+        if (!isAdmin(input.userId)) {
           throw new TRPCError({
             code: 'FORBIDDEN',
             message: 'Admin permission required. User is not in admin list.'
@@ -209,21 +217,22 @@ export const adminRouter = router({
    */
   listChannels: protectedProcedure
     .input(z.object({
+      userId: z.string().min(1),
       page: z.number().min(1).default(1),
       limit: z.number().min(1).max(100).default(20)
-    }).optional())
-    .query(async ({ ctx, input }) => {
+    }))
+    .query(async ({ input }) => {
       try {
         // Verify admin permission
-        if (!ctx.isAdmin) {
+        if (!isAdmin(input.userId)) {
           throw new TRPCError({
             code: 'FORBIDDEN',
             message: 'Admin permission required. User is not in admin list.'
           });
         }
 
-        const page = input?.page || 1;
-        const limit = input?.limit || 20;
+        const page = input.page || 1;
+        const limit = input.limit || 20;
         const offset = (page - 1) * limit;
 
         // Get total count
@@ -235,7 +244,7 @@ export const adminRouter = router({
         const totalPages = Math.ceil(totalCount / limit);
 
         // Get paginated channels with stats
-        const channels = await dbAll(`
+        const rows = await dbAll(`
           SELECT
             c.*,
             COUNT(DISTINCT tc.task_id) as task_count
@@ -244,7 +253,27 @@ export const adminRouter = router({
           GROUP BY c.channel_id
           ORDER BY c.added_at DESC
           LIMIT ? OFFSET ?
-        `, [limit, offset]);
+        `, [limit, offset]) as Array<{
+          channel_id: string;
+          invite_link: string;
+          display_name: string;
+          description: string | null;
+          is_active: number;
+          added_at: string;
+          promoted: number;
+          task_count: number;
+        }>;
+
+        const channels = rows.map(row => ({
+          channelId: row.channel_id,
+          inviteLink: row.invite_link,
+          displayName: row.display_name,
+          description: row.description || undefined,
+          isActive: row.is_active === 1,
+          addedAt: row.added_at ? new Date(row.added_at) : undefined,
+          promoted: row.promoted === 1,
+          taskCount: row.task_count
+        }));
 
         return {
           success: true,
