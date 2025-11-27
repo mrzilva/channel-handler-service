@@ -27,14 +27,41 @@ export async function executeBuy(
   settings: TaskSettings
 ): Promise<ExecuteBuyResult> {
   try {
-    // Check duplicate if anti-duplicate is enabled
-    if (settings.antiDuplicate) {
+    // Check firstBuyOnly - skip if any execution attempt exists
+    if (settings.firstBuyOnly) {
+      const hasAnyExecution = await executionRepo.checkAnyExecution(userId, tokenAddress);
+      if (hasAnyExecution) {
+        logger.info(`Token ${tokenAddress} already attempted for user ${userId} (firstBuyOnly enabled)`);
+        return {
+          success: false,
+          error: 'Token already attempted (firstBuyOnly enabled)'
+        };
+      }
+    }
+
+    // Check duplicate if anti-duplicate is enabled (only successful buys)
+    if (settings.antiDuplicate && !settings.firstBuyOnly) {
       const isDuplicate = await executionRepo.checkDuplicateBuy(userId, tokenAddress);
       if (isDuplicate) {
         logger.info(`Token ${tokenAddress} already bought for user ${userId}`);
         return {
           success: false,
           error: 'Token already purchased by this user'
+        };
+      }
+    }
+
+    // Check max buys per token limit (0 means unlimited)
+    if (settings.maxBuysPerToken > 0) {
+      const buyCount = await executionRepo.countSuccessfulBuys(userId, tokenAddress);
+      if (buyCount >= settings.maxBuysPerToken) {
+        logger.info(`Token ${tokenAddress} reached max buy limit for user ${userId}`, {
+          buyCount,
+          limit: settings.maxBuysPerToken
+        });
+        return {
+          success: false,
+          error: `Maximum buy limit reached (${settings.maxBuysPerToken})`
         };
       }
     }
@@ -57,7 +84,8 @@ export async function executeBuy(
       tokenAddress,
       settings.autobuyAmount || 0.1,
       settings.slippage || 15,
-      settings.priorityFee || 0.001
+      settings.priorityFee || 0.001,
+      settings.antimevTip || 0
     );
 
     if (buyResult.success) {

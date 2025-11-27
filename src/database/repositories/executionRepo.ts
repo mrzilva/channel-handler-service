@@ -167,7 +167,7 @@ export async function getUserExecutions(
 }
 
 /**
- * Check if token was already bought by user
+ * Check if token was already bought by user (successful executions only)
  */
 export async function checkDuplicateBuy(
   userId: string,
@@ -188,6 +188,62 @@ export async function checkDuplicateBuy(
         reject(err);
       } else {
         resolve((row?.count || 0) > 0);
+      }
+    });
+  });
+}
+
+/**
+ * Check if token has any execution attempt by user (any status)
+ * Used for firstBuyOnly feature - skips tokens after first attempt regardless of result
+ */
+export async function checkAnyExecution(
+  userId: string,
+  tokenAddress: string
+): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const db = getDatabase();
+
+    const sql = `
+      SELECT COUNT(*) as count
+      FROM task_executions
+      WHERE user_id = ? AND token_address = ?
+    `;
+
+    db.get(sql, [userId, tokenAddress], (err, row: CountRow | undefined) => {
+      if (err) {
+        logger.error('Failed to check any execution', err);
+        reject(err);
+      } else {
+        resolve((row?.count || 0) > 0);
+      }
+    });
+  });
+}
+
+/**
+ * Count successful buys for a specific token by user
+ * Used for maxBuysPerToken feature - limits number of successful buys
+ */
+export async function countSuccessfulBuys(
+  userId: string,
+  tokenAddress: string
+): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const db = getDatabase();
+
+    const sql = `
+      SELECT COUNT(*) as count
+      FROM task_executions
+      WHERE user_id = ? AND token_address = ? AND status = 'success'
+    `;
+
+    db.get(sql, [userId, tokenAddress], (err, row: CountRow | undefined) => {
+      if (err) {
+        logger.error('Failed to count successful buys', err);
+        reject(err);
+      } else {
+        resolve(row?.count || 0);
       }
     });
   });

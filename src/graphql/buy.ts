@@ -70,7 +70,8 @@ export async function executeBuyMutation(
   tokenAddress: string,
   buyAmount: number,
   slippage: number,
-  priorityFee: number
+  priorityFee: number,
+  antimevTip: number = 0
 ): Promise<{ success: boolean; transactionId?: string; error?: string }> {
   try {
 
@@ -82,8 +83,8 @@ export async function executeBuyMutation(
       },
       extra: {
         slippage: slippage,
-        tip: priorityFee
-        // mevTip: antimev_tip_buy?.toNumber(),
+        tip: priorityFee,
+        mevTip: antimevTip > 0 ? antimevTip : undefined
         // bypassDublicateGuard: byPassBuyGuard,
       },
     };

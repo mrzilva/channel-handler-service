@@ -27,8 +27,8 @@ export async function createTask(
         INSERT INTO tasks (
           uuid, user_id, task_name, is_active,
           autobuy_amount, max_mcap, min_mcap, max_lp, min_lp,
-          slippage, priority_fee, anti_duplicate, max_buys_per_token
-        ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          slippage, priority_fee, antimev_tip, anti_duplicate, first_buy_only, max_buys_per_token
+        ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `, [
         uuid,  // Add UUID as first parameter
         userId,
@@ -40,7 +40,9 @@ export async function createTask(
         settings.minLp || null,
         settings.slippage,
         settings.priorityFee || 0.001,
+        settings.antimevTip || 0,
         settings.antiDuplicate ? 1 : 0,
+        settings.firstBuyOnly ? 1 : 0,
         settings.maxBuysPerToken || 1
       ], function(err) {
         if (err) {
@@ -137,7 +139,9 @@ export async function getUserTasks(userId: string): Promise<TaskWithChannels[]> 
               minLp: row.min_lp,
               slippage: row.slippage,
               priorityFee: row.priority_fee,
+              antimevTip: row.antimev_tip || 0,
               antiDuplicate: row.anti_duplicate === 1,
+              firstBuyOnly: row.first_buy_only === 1,
               maxBuysPerToken: row.max_buys_per_token
             },
             channels: taskChannels.map(c => ({
@@ -208,6 +212,7 @@ export async function getTask(taskId: number): Promise<TaskWithChannels | null> 
             slippage: row.slippage,
             priorityFee: row.priority_fee,
             antiDuplicate: row.anti_duplicate === 1,
+            firstBuyOnly: row.first_buy_only === 1,
             maxBuysPerToken: row.max_buys_per_token
           },
           channels: channelRows.map(c => ({
@@ -279,6 +284,7 @@ export async function getTaskByUuid(uuid: string): Promise<TaskWithChannels | nu
             slippage: row.slippage,
             priorityFee: row.priority_fee,
             antiDuplicate: row.anti_duplicate === 1,
+            firstBuyOnly: row.first_buy_only === 1,
             maxBuysPerToken: row.max_buys_per_token
           },
           channels: channelRows.map(c => ({
@@ -352,9 +358,17 @@ export async function updateTask(
         fields.push('priority_fee = ?');
         values.push(s.priorityFee);
       }
+      if (s.antimevTip !== undefined) {
+        fields.push('antimev_tip = ?');
+        values.push(s.antimevTip);
+      }
       if (s.antiDuplicate !== undefined) {
         fields.push('anti_duplicate = ?');
         values.push(s.antiDuplicate ? 1 : 0);
+      }
+      if (s.firstBuyOnly !== undefined) {
+        fields.push('first_buy_only = ?');
+        values.push(s.firstBuyOnly ? 1 : 0);
       }
       if (s.maxBuysPerToken !== undefined) {
         fields.push('max_buys_per_token = ?');
@@ -619,7 +633,9 @@ export async function getTasksForChannel(channelId: string): Promise<TaskWithCha
           minLp: row.min_lp,
           slippage: row.slippage,
           priorityFee: row.priority_fee,
+          antimevTip: row.antimev_tip || 0,
           antiDuplicate: row.anti_duplicate === 1,
+          firstBuyOnly: row.first_buy_only === 1,
           maxBuysPerToken: row.max_buys_per_token
         },
         channels: [], // We don't need all channels for execution
@@ -724,15 +740,17 @@ export async function getOrCreateTemplate(userId: string): Promise<TaskWithChann
         autobuyAmount: 0.1,
         slippage: 15,
         priorityFee: 0.001,
+        antimevTip: 0,
         antiDuplicate: true,
+        firstBuyOnly: false,
         maxBuysPerToken: 1
       };
 
       db.run(`
         INSERT INTO tasks (
           uuid, user_id, task_name, is_active, is_template,
-          autobuy_amount, slippage, priority_fee, anti_duplicate, max_buys_per_token
-        ) VALUES (?, ?, ?, 0, 1, ?, ?, ?, ?, ?)
+          autobuy_amount, slippage, priority_fee, antimev_tip, anti_duplicate, first_buy_only, max_buys_per_token
+        ) VALUES (?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?)
       `, [
         uuid,
         userId,
@@ -740,7 +758,9 @@ export async function getOrCreateTemplate(userId: string): Promise<TaskWithChann
         defaultSettings.autobuyAmount,
         defaultSettings.slippage,
         defaultSettings.priorityFee,
+        defaultSettings.antimevTip || 0,
         defaultSettings.antiDuplicate ? 1 : 0,
+        defaultSettings.firstBuyOnly ? 1 : 0,
         defaultSettings.maxBuysPerToken
       ], function(err) {
         if (err) {

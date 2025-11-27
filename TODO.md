@@ -18,6 +18,13 @@
 - ✅ Fix tRPC type inference issues
 - ✅ Ensure all functions have proper return types
 
+### Buy Control Features (November 2024)
+- ✅ Add `firstBuyOnly` setting - Skip tokens after first attempt
+- ✅ Add `antimevTip` setting - Anti-MEV protection
+- ✅ Fix `maxBuysPerToken` - Support 0 for unlimited
+- ✅ Add buy count enforcement logic
+- ✅ Create `countSuccessfulBuys` function
+
 ### Pagination Implementation
 - ✅ Add pagination to tasks.list endpoint
 - ✅ Add pagination to tasks.executionHistory endpoint

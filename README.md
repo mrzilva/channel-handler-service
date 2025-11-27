@@ -12,11 +12,42 @@ The Channel Handler Service monitors Telegram channels for Solana token addresse
 - 🔍 **Admin-Managed Channels**: Administrators control which channels are available for monitoring
 - 📊 **Flexible Task Configuration**: Each task can monitor different channels with unique buy settings
 - 🤖 **Automated Token Detection**: Battle-tested parser with 13+ extraction methods
-- 💰 **Smart Buy Execution**: Duplicate prevention and configurable filters per task
+- 💰 **Smart Buy Execution**: Multiple duplicate prevention modes and buy limits
+- 🛡️ **Anti-MEV Protection**: Optional MEV protection with configurable tips
 - 🚀 **High Performance**: In-memory channel store for O(1) lookups
 - 🔒 **Type-Safe**: Full TypeScript with no `any` types, uses type definitions instead of interfaces
 - 📈 **Pagination Support**: All list endpoints support pagination with `totalCount` and `totalPages`
-- 🛡️ **Secure**: Service-to-service authentication with ED25519 signatures
+- 🔐 **Secure**: Service-to-service authentication with ED25519 signatures
+
+### Buy Control Features
+
+The service offers sophisticated buy control mechanisms:
+
+#### Duplicate Prevention Modes
+
+1. **antiDuplicate** (boolean)
+   - Prevents buying tokens that were already **successfully** purchased
+   - Failed attempts don't count as duplicates
+   - Good for retry logic on failed transactions
+
+2. **firstBuyOnly** (boolean)
+   - Prevents buying tokens after **any** execution attempt (successful or failed)
+   - More restrictive than antiDuplicate
+   - Takes precedence when both are enabled
+   - Good for strict one-attempt-only strategies
+
+3. **maxBuysPerToken** (number, 0-10)
+   - Limits the number of successful buys per token
+   - Set to 0 for unlimited buys (disabled)
+   - Set to 1-10 for specific buy limits
+   - Useful for DCA strategies or multiple entry points
+
+#### Transaction Settings
+
+- **autobuyAmount** (number): Amount in SOL to buy
+- **slippage** (number, 0-100): Slippage tolerance percentage
+- **priorityFee** (number): Priority fee for faster transaction processing
+- **antimevTip** (number, optional): Anti-MEV tip to protect against sandwich attacks
 
 ## Quick Start
 
@@ -193,8 +224,10 @@ POST /trpc/tasks.create
     "minLp": 1000,
     "slippage": 15,
     "priorityFee": 0.001,
+    "antimevTip": 0.005,
     "antiDuplicate": true,
-    "maxBuysPerToken": 1
+    "firstBuyOnly": false,
+    "maxBuysPerToken": 3
   },
   "channelIds": ["channel_123", "channel_456"]  // Optional initial channels
 }
@@ -279,7 +312,9 @@ POST /trpc/tasks.updateSingleField
 { "userId": "123456789", "taskUuid": "550e8400-...", "update": { "maxMcap": 1000000 } }
 { "userId": "123456789", "taskUuid": "550e8400-...", "update": { "maxMcap": null } }  // Clear filter
 { "userId": "123456789", "taskUuid": "550e8400-...", "update": { "antiDuplicate": true } }
-{ "userId": "123456789", "taskUuid": "550e8400-...", "update": { "maxBuysPerToken": 3 } }
+{ "userId": "123456789", "taskUuid": "550e8400-...", "update": { "firstBuyOnly": true } }
+{ "userId": "123456789", "taskUuid": "550e8400-...", "update": { "antimevTip": 0.01 } }
+{ "userId": "123456789", "taskUuid": "550e8400-...", "update": { "maxBuysPerToken": 0 } }  // 0 = unlimited
 
 // Response format (raw data, no formatting):
 {
@@ -479,6 +514,56 @@ User → Creates Tasks → Selects Channels per Task → Monitors with Custom Se
 └─────────────────────────────────────────────┘
 ```
 
+### Task Settings Examples
+
+#### Example 1: Conservative Strategy
+```json
+{
+  "taskName": "Safe Buys",
+  "settings": {
+    "autobuyAmount": 0.05,
+    "slippage": 10,
+    "priorityFee": 0.001,
+    "antimevTip": 0.01,      // High MEV protection
+    "antiDuplicate": true,    // No repeat successful buys
+    "firstBuyOnly": false,    // Allow retries on failure
+    "maxBuysPerToken": 1      // Only one successful buy per token
+  }
+}
+```
+
+#### Example 2: Aggressive DCA Strategy
+```json
+{
+  "taskName": "DCA Strategy",
+  "settings": {
+    "autobuyAmount": 0.2,
+    "slippage": 20,
+    "priorityFee": 0.005,
+    "antimevTip": 0,          // No MEV protection (faster)
+    "antiDuplicate": false,   // Allow multiple buys
+    "firstBuyOnly": false,    // Allow retries
+    "maxBuysPerToken": 5      // Up to 5 buys per token
+  }
+}
+```
+
+#### Example 3: One-Shot Sniper
+```json
+{
+  "taskName": "Sniper",
+  "settings": {
+    "autobuyAmount": 1.0,
+    "slippage": 30,
+    "priorityFee": 0.01,
+    "antimevTip": 0.02,       // High MEV protection
+    "antiDuplicate": false,   // Not needed with firstBuyOnly
+    "firstBuyOnly": true,     // Only one attempt per token
+    "maxBuysPerToken": 0      // Unlimited (but firstBuyOnly limits it)
+  }
+}
+```
+
 ### Database Schema
 
 ```sql
@@ -656,6 +741,16 @@ Private - All rights reserved
 
 ---
 
-**Version**: 2.0.0 (Task-Based Architecture)
+**Version**: 2.1.0 (Enhanced Buy Controls)
 **Status**: Production Ready
 **Last Updated**: November 2024
+
+### Recent Changes (v2.1.0)
+
+- **New**: `firstBuyOnly` setting - Skip tokens after first attempt (regardless of result)
+- **New**: `antimevTip` setting - Anti-MEV protection with configurable tips
+- **Fixed**: `maxBuysPerToken` now supports 0 for unlimited buys
+- **Added**: Buy count enforcement logic with `countSuccessfulBuys()`
+- **Added**: Database migrations 007 and 008 for new fields
+
+**Migration Required**: Run `pnpm migrate` after updating to apply new database columns.

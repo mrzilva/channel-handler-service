@@ -5,25 +5,27 @@
 
 // Task settings (applied to all channels in the task)
 export type TaskSettings = {
-  autobuyAmount: number;      // Amount in SOL to buy
-  maxMcap?: number;           // Maximum market cap
-  minMcap?: number;           // Minimum market cap
-  maxLp?: number;            // Maximum liquidity pool
-  minLp?: number;            // Minimum liquidity pool
-  slippage: number;          // Slippage percentage
-  priorityFee: number;       // Priority fee for transactions
-  antiDuplicate: boolean;    // Prevent duplicate buys
-  maxBuysPerToken: number;   // Max buys per token
+  autobuyAmount: number; // Amount in SOL to buy
+  maxMcap?: number; // Maximum market cap (NOT AVAILABLE DATA YET ABOUT TOKEN)
+  minMcap?: number; // Minimum market cap (NOT AVAILABLE DATA YET ABOUT TOKEN)
+  maxLp?: number; // Maximum liquidity pool (NOT AVAILABLE DATA YET ABOUT TOKEN)
+  minLp?: number; // Minimum liquidity pool (NOT AVAILABLE DATA YET ABOUT TOKEN)
+  slippage: number; // Slippage percentage
+  priorityFee: number; // Priority fee for transactions
+  antimevTip?: number; // Anti-MEV tip for transactions (optional)
+  antiDuplicate: boolean; // Prevent duplicate buys
+  firstBuyOnly: boolean; // Skip token after first execution attempt (regardless of result)
+  maxBuysPerToken: number; // Max buys per token (0 = unlimited)
 };
 
 // User task record
 export type Task = {
-  id: number;           // Internal ID for DB relations
-  uuid: string;         // Public UUID for API access
+  id: number; // Internal ID for DB relations
+  uuid: string; // Public UUID for API access
   userId: string;
   taskName: string;
   isActive: boolean;
-  isTemplate: boolean;  // True if this is a draft/template, false if confirmed task
+  isTemplate: boolean; // True if this is a draft/template, false if confirmed task
   settings: TaskSettings;
   createdAt: Date;
   updatedAt: Date;
@@ -65,7 +67,7 @@ export type ExecutionRecord = {
   tokenSymbol?: string;
   transactionSign?: string;
   amount: number;
-  status: 'pending' | 'success' | 'failed';
+  status: "pending" | "success" | "failed";
   executionReason?: string;
   errorMessage?: string;
   createdAt?: Date;
@@ -103,7 +105,7 @@ export type ApiResponse<T = unknown> = {
   data?: T;
   error?: string;
   message?: string;
-}
+};
 
 // Channel status
 export interface ChannelStatus {

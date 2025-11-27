@@ -102,7 +102,9 @@ task_executions          -- Buy history per task
 
 #### Buy Executor Service
 - ✅ Task-aware execution
-- ✅ Duplicate prevention per task
+- ✅ **Multiple duplicate prevention modes** (antiDuplicate, firstBuyOnly)
+- ✅ **Buy limit enforcement** (maxBuysPerToken with 0 = unlimited)
+- ✅ **Anti-MEV protection** (antimevTip support)
 - ✅ GraphQL mutation integration
 - ✅ Error handling and retry logic
 - ✅ Transaction recording
@@ -223,6 +225,9 @@ User → Multiple Tasks → Each Task has Settings → Each Task selects Channel
 - ✅ **Added `updateSingleField` endpoint** for incremental updates from Telegram bots
 - ✅ **Fixed SQLite3 promise issues** with new helper functions (dbAll, dbGet, dbRun)
 - ✅ **Fixed migration system** - standardized all migration exports to use default export
+- ✅ **Added `firstBuyOnly` setting** - Skip tokens after first attempt (regardless of result)
+- ✅ **Added `antimevTip` setting** - Anti-MEV protection with configurable tips
+- ✅ **Fixed `maxBuysPerToken`** - Now supports 0 for unlimited, with proper enforcement logic
 
 ## 🔄 Migration Notes
 
