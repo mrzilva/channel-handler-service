@@ -211,6 +211,7 @@ export async function getTask(taskId: number): Promise<TaskWithChannels | null> 
             minLp: row.min_lp,
             slippage: row.slippage,
             priorityFee: row.priority_fee,
+            antimevTip: row.antimev_tip || 0,
             antiDuplicate: row.anti_duplicate === 1,
             firstBuyOnly: row.first_buy_only === 1,
             maxBuysPerToken: row.max_buys_per_token
@@ -283,6 +284,7 @@ export async function getTaskByUuid(uuid: string): Promise<TaskWithChannels | nu
             minLp: row.min_lp,
             slippage: row.slippage,
             priorityFee: row.priority_fee,
+            antimevTip: row.antimev_tip || 0,
             antiDuplicate: row.anti_duplicate === 1,
             firstBuyOnly: row.first_buy_only === 1,
             maxBuysPerToken: row.max_buys_per_token
