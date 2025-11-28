@@ -1,7 +1,13 @@
 import dotenv from "dotenv";
 import WebSocket from "ws";
 
-import { ApolloClient, InMemoryCache, split, HttpLink, ApolloLink } from "@apollo/client/core";
+import {
+  ApolloClient,
+  InMemoryCache,
+  split,
+  HttpLink,
+  ApolloLink,
+} from "@apollo/client/core";
 import { createLoggingClient } from "./utils/apollo-logger";
 import { createClient } from "graphql-ws";
 import { getMainDefinition } from "@apollo/client/utilities";
@@ -67,9 +73,6 @@ const client = ({ accessToken, systemSign = false, userId }: ClientParams) => {
     URLws = URL.replace(/^http/, "ws");
   }
 
-
-  console.log("Creating GraphQL client with headers:", headers);
-
   // HTTP Link for queries and mutations
   const httpLink = new HttpLink({
     uri: URL,
@@ -86,7 +89,9 @@ const client = ({ accessToken, systemSign = false, userId }: ClientParams) => {
       webSocketImpl: WebSocket,
       retryAttempts: Infinity,
       retryWait: async (retries) => {
-        await new Promise((resolve) => setTimeout(resolve, Math.min(1000 * Math.pow(2, retries), 10000)));
+        await new Promise((resolve) =>
+          setTimeout(resolve, Math.min(1000 * Math.pow(2, retries), 10000))
+        );
       },
       shouldRetry: (error) => {
         // console.error("WebSocket error:", error, typeof error, JSON.stringify(error));
@@ -111,7 +116,10 @@ const client = ({ accessToken, systemSign = false, userId }: ClientParams) => {
   const splitLink = split(
     ({ query }) => {
       const definition = getMainDefinition(query);
-      return definition.kind === "OperationDefinition" && definition.operation === "subscription";
+      return (
+        definition.kind === "OperationDefinition" &&
+        definition.operation === "subscription"
+      );
     },
     wsLink as unknown as ApolloLink,
     httpLink

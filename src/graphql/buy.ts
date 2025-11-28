@@ -6,9 +6,15 @@
 import { gql } from "@apollo/client/core";
 import client from "./graphql-client";
 import { getLoginInfo } from "./auth";
-import { QuickBuyMutationMutation, QuickBuyMutationMutationVariables } from "../types/graphql";
+import {
+  QuickBuyMutationMutation,
+  QuickBuyMutationMutationVariables,
+} from "../types/graphql";
+import ErrorHandler from "./utils/errorHandler";
 
 export const NativeSOL = "11111111111111111111111111111111";
+
+const errorHandler = new ErrorHandler();
 
 /**
  * Quick buy mutation
@@ -46,18 +52,28 @@ const quickBuyMutation = gql`
  * Execute buy - simple wrapper
  * Caller handles all logic, this just executes
  */
-export async function buy(userId: number, request: QuickBuyMutationMutationVariables["request"]) {
-  // Get auth token for user
-  const { accessToken } = await getLoginInfo(userId);
-  console.log("Access Token:", accessToken);
+export async function buy(
+  userId: number,
+  request: QuickBuyMutationMutationVariables["request"]
+) {
+  const operation = async () => {
+    // Get authentication info
+    const { accessToken } = await getLoginInfo(userId);
 
-  // Execute buy
-  const result = await client({ accessToken, userId }).mutate<QuickBuyMutationMutation, QuickBuyMutationMutationVariables>({
-    mutation: quickBuyMutation,
-    variables: { request }
-  });
+    // Execute the mutation with auth token
+    const result = await client({ accessToken, userId }).mutate<
+      QuickBuyMutationMutation,
+      QuickBuyMutationMutationVariables
+    >({
+      mutation: quickBuyMutation,
+      variables: { request },
+    });
 
-  return result.data?.quickBuy;
+    return result.data?.quickBuy;
+  };
+
+  // Execute with error handling (auth refresh on 401)
+  return errorHandler.withErrorHandling(userId, operation);
 }
 
 /**
@@ -74,7 +90,6 @@ export async function executeBuyMutation(
   antimevTip: number = 0
 ): Promise<{ success: boolean; transactionId?: string; error?: string }> {
   try {
-
     const request: QuickBuyMutationMutationVariables["request"] = {
       tokenIn: NativeSOL,
       tokenOut: tokenAddress,
@@ -83,35 +98,34 @@ export async function executeBuyMutation(
       },
       extra: {
         slippage: slippage,
-        tip: priorityFee,
-        mevTip: antimevTip > 0 ? antimevTip : undefined
+        tip: priorityFee > 0 ? priorityFee : undefined,
+        mevTip: antimevTip > 0 ? antimevTip : undefined,
         // bypassDublicateGuard: byPassBuyGuard,
       },
     };
-
 
     const result = await buy(userId, request);
 
     if (result && result.sign) {
       return {
         success: true,
-        transactionId: result.sign
+        transactionId: result.sign,
       };
     } else if (result?.status?.error) {
       return {
         success: false,
-        error: result.status.error
+        error: result.status.error,
       };
     } else {
       return {
         success: false,
-        error: 'Unknown error occurred during buy execution'
+        error: "Unknown error occurred during buy execution",
       };
     }
   } catch (error: any) {
     return {
       success: false,
-      error: error.message || 'Failed to execute buy mutation'
+      error: error.message || "Failed to execute buy mutation",
     };
   }
 }

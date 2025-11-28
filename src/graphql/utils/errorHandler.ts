@@ -12,14 +12,20 @@ class ErrorHandler {
    * @param errorMessage Base message to log with the error
    * @returns The function result (throws error after logging if an error occurs)
    */
-  static async withSystemErrorHandling<T>(fn: () => Promise<T>, errorMessage: string): Promise<T> {
+  static async withSystemErrorHandling<T>(
+    fn: () => Promise<T>,
+    errorMessage: string
+  ): Promise<T> {
     try {
       return await fn();
     } catch (error) {
       // Extract traceId if available
-      console.log("Error in withSystemErrorHandling:", error);
       const traceId = ErrorHandler.extractTraceId(error);
-      logger.error(`${fn.name} ${errorMessage}: ${error}${traceId ? ` [TraceID: ${traceId}]` : ""}`);
+      logger.error(
+        `${fn.name} ${errorMessage}: ${error}${
+          traceId ? ` [TraceID: ${traceId}]` : ""
+        }`
+      );
       throw error;
     }
   }
@@ -71,7 +77,11 @@ class ErrorHandler {
    * @param error The error object to extract details from
    * @returns Object containing error details and traceId if available
    */
-  private extractErrorDetails(error: any): { message: string; traceId?: string; details?: any } {
+  private extractErrorDetails(error: any): {
+    message: string;
+    traceId?: string;
+    details?: any;
+  } {
     const details: any = {};
     let traceId = ErrorHandler.extractTraceId(error);
     let message = error.message || "Unknown error";
@@ -97,10 +107,16 @@ class ErrorHandler {
 
   private classifyError(error: any): ErrorType {
     if (error.networkError) {
-      if (error.networkError?.statusCode == 401 || error.message?.includes("INVALID_AUTH")) return "AUTH";
+      if (
+        error.networkError?.statusCode == 401 ||
+        error.message?.includes("INVALID_AUTH")
+      )
+        return "AUTH";
 
       const { message, traceId } = this.extractErrorDetails(error);
-      logger.error(`Network error: ${message}${traceId ? ` [TraceID: ${traceId}]` : ""}`);
+      logger.error(
+        `Network error: ${message}${traceId ? ` [TraceID: ${traceId}]` : ""}`
+      );
 
       // Attach traceId to the error object for later use
       if (traceId) {
@@ -118,7 +134,11 @@ class ErrorHandler {
       }
 
       const { message, traceId, details } = this.extractErrorDetails(error);
-      logger.error(`GraphQL error: ${message}${traceId ? ` [TraceID: ${traceId}]` : ""}, ` + `Details: ${JSON.stringify(error, null, 2)}`); //error.graphQLErrors
+      logger.error(
+        `GraphQL error: ${message}${
+          traceId ? ` [TraceID: ${traceId}]` : ""
+        }, ` + `Details: ${JSON.stringify(error, null, 2)}`
+      ); //error.graphQLErrors
 
       // Attach traceId to the error object for later use
       if (traceId) {
@@ -132,9 +152,17 @@ class ErrorHandler {
     return "UNKNOWN";
   }
 
-  private async handleAuthError(userId: number, error: any, operation: Function) {
+  private async handleAuthError(
+    userId: number,
+    error: any,
+    operation: Function
+  ) {
     const traceId = ErrorHandler.extractTraceId(error);
-    logger.error(`Handling auth error${traceId ? ` [TraceID: ${traceId}]` : ""}, attempting token refresh...`);
+    logger.error(
+      `Handling auth error${
+        traceId ? ` [TraceID: ${traceId}]` : ""
+      }, attempting token refresh...`
+    );
 
     // Clear existing cached token first
     clearUserAuth(userId);
@@ -152,7 +180,9 @@ class ErrorHandler {
       // Retry operation - it will get new token from cache via getLoginInfo
       return await operation();
     } catch (refreshError) {
-      logger.error("Token refresh failed, attempting full re-auth:", { refreshError });
+      logger.error("Token refresh failed, attempting full re-auth:", {
+        refreshError,
+      });
       // If refresh fails, do full re-authentication
       clearUserAuth(userId);
       await doAuth(userId);
@@ -161,11 +191,19 @@ class ErrorHandler {
     }
   }
 
-  private async handleNetworkError(error: any, operation: Function, retryCount: number) {
+  private async handleNetworkError(
+    error: any,
+    operation: Function,
+    retryCount: number
+  ) {
     const traceId = ErrorHandler.extractTraceId(error);
 
     if (retryCount < this.maxRetries) {
-      logger.error(`Network error${traceId ? ` [TraceID: ${traceId}]` : ""}, retrying (${retryCount + 1}/${this.maxRetries})...`);
+      logger.error(
+        `Network error${traceId ? ` [TraceID: ${traceId}]` : ""}, retrying (${
+          retryCount + 1
+        }/${this.maxRetries})...`
+      );
       await new Promise((resolve) => setTimeout(resolve, this.retryDelay));
       return await operation();
     }
@@ -173,7 +211,11 @@ class ErrorHandler {
     throw error;
   }
 
-  public async withErrorHandling<T>(userId: number, operation: (...args: any[]) => T, retryCount = 0): Promise<T> {
+  public async withErrorHandling<T>(
+    userId: number,
+    operation: (...args: any[]) => T,
+    retryCount = 0
+  ): Promise<T> {
     try {
       return await operation();
     } catch (error: any) {
@@ -182,17 +224,21 @@ class ErrorHandler {
 
       switch (errorType) {
         case "AUTH":
-          return this.handleAuthError(userId, error, operation).catch((authError) => {
-            authError.userId = userId;
-            authError.trace_id = ErrorHandler.extractTraceId(authError);
-            throw authError;
-          });
+          return this.handleAuthError(userId, error, operation).catch(
+            (authError) => {
+              authError.userId = userId;
+              authError.trace_id = ErrorHandler.extractTraceId(authError);
+              throw authError;
+            }
+          );
         case "NETWORK":
-          return this.handleNetworkError(error, operation, retryCount).catch((networkError) => {
-            networkError.userId = userId;
-            networkError.trace_id = ErrorHandler.extractTraceId(networkError);
-            throw networkError;
-          });
+          return this.handleNetworkError(error, operation, retryCount).catch(
+            (networkError) => {
+              networkError.userId = userId;
+              networkError.trace_id = ErrorHandler.extractTraceId(networkError);
+              throw networkError;
+            }
+          );
         default:
           // Ensure traceId is preserved when throwing the error
           const traceId = ErrorHandler.extractTraceId(error);

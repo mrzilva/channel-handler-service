@@ -7,7 +7,12 @@ import { gql } from "@apollo/client/core";
 import client from "./graphql-client";
 import { generateSignature } from "./utils/crypto";
 import logger from "../utils/logger";
-import { AuthSystemMutation, AuthSystemMutationVariables, RefreshTokenQueryMutation, RefreshTokenQueryMutationVariables } from "../types/graphql";
+import {
+  AuthSystemMutation,
+  AuthSystemMutationVariables,
+  RefreshTokenQueryMutation,
+  RefreshTokenQueryMutationVariables,
+} from "../types/graphql";
 
 /**
  * Login info type
@@ -47,16 +52,26 @@ const refreshTokenMutation = gql`
 /**
  * Refresh access token using refresh token
  */
-async function refreshAccessToken(userId: number, refreshToken: string): Promise<LoginInfo> {
-  const result = await client({}).mutate<RefreshTokenQueryMutation, RefreshTokenQueryMutationVariables>({
+async function refreshAccessToken(
+  userId: number,
+  refreshToken: string
+): Promise<LoginInfo> {
+  const result = await client({}).mutate<
+    RefreshTokenQueryMutation,
+    RefreshTokenQueryMutationVariables
+  >({
     mutation: refreshTokenMutation,
-    variables: { token: refreshToken }
+    variables: { token: refreshToken },
   });
 
   const newAccessToken = result.data!.refreshToken.accessToken;
 
   // Update cache with new access token but keep the same refresh token
-  const loginData = { accessToken: newAccessToken, refreshToken, timestamp: Date.now() };
+  const loginData = {
+    accessToken: newAccessToken,
+    refreshToken,
+    timestamp: Date.now(),
+  };
   loginCache.set(userId, loginData);
 
   logger.info(`Refreshed access token for user ${userId}`);
@@ -66,25 +81,32 @@ async function refreshAccessToken(userId: number, refreshToken: string): Promise
 /**
  * Do authentication for a user using system signature
  */
-export async function doAuth(userId: number, refreshToken?: string): Promise<LoginInfo> {
+export async function doAuth(
+  userId: number,
+  refreshToken?: string
+): Promise<LoginInfo> {
   const data = `tguser-${userId}-0`;
 
   try {
     const signature = await generateSignature(data);
-    console.log("Generated signature for user:", userId, signature);
-    const result = await client({ accessToken: undefined, systemSign: true }).mutate<AuthSystemMutation, AuthSystemMutationVariables>({
-      mutation: authSystemMutation,
-      variables: {
-        input: {
-          data,
-          signature,
-        }
-      }
-    }).catch((error) => {
-      logger.error(`Auth mutation failed for user ${userId}: ${error.message}`);
-      console.log(error);
-      throw error;
-    });
+
+    const result = await client({ accessToken: undefined, systemSign: true })
+      .mutate<AuthSystemMutation, AuthSystemMutationVariables>({
+        mutation: authSystemMutation,
+        variables: {
+          input: {
+            data,
+            signature,
+          },
+        },
+      })
+      .catch((error) => {
+        logger.error(
+          `Auth mutation failed for user ${userId}: ${error.message}`
+        );
+        console.log(error);
+        throw error;
+      });
 
     const accessToken = result.data!.authSystem.accessToken;
     const newRefreshToken = result.data!.authSystem.refreshToken;
@@ -92,7 +114,7 @@ export async function doAuth(userId: number, refreshToken?: string): Promise<Log
     const loginData = {
       accessToken,
       refreshToken: newRefreshToken,
-      timestamp: Date.now()
+      timestamp: Date.now(),
     };
 
     loginCache.set(userId, loginData);
