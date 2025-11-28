@@ -44,7 +44,7 @@ export const taskRouter = router({
           autobuyAmount: input.settings.autobuyAmount || 0.1,
           slippage: input.settings.slippage || 15,
           priorityFee: input.settings.priorityFee || 0.001,
-          antimevTip: input.settings.antimevTip || 0,
+          antimevTip: input.settings.antimevTip || 0.001,
           antiDuplicate: input.settings.antiDuplicate ?? true,
           firstBuyOnly: input.settings.firstBuyOnly ?? false,
           maxBuysPerToken: input.settings.maxBuysPerToken || 1,
@@ -445,9 +445,8 @@ export const taskRouter = router({
 
         return {
           success: true,
-          message: `Channel ${
-            input.isActive ? "enabled" : "disabled"
-          } for task`,
+          message: `Channel ${input.isActive ? "enabled" : "disabled"
+            } for task`,
         };
       } catch (error) {
         if (error instanceof TRPCError && error.code === "FORBIDDEN") {

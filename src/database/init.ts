@@ -39,6 +39,10 @@ export async function initDatabase(): Promise<sqlite3.Database> {
         // Enable foreign keys
         await runQuery(db!, 'PRAGMA foreign_keys = ON');
 
+        // Set performance optimizations
+        await setJournalMode(); // WAL mode for better concurrency
+        await setCacheSize(); // Large cache for better read performance
+
         // Run migrations
         await runMigrations(db!);
 
@@ -65,6 +69,45 @@ function runQuery(database: sqlite3.Database, sql: string): Promise<void> {
 }
 
 /**
+ * Set SQLite cache size for better performance
+ * @param sizeInPages - Cache size in pages (default: 200000 = ~800MB)
+ * 25600 pages = ~100MB (1 page = 4KB)
+ * 12800 pages = ~50MB
+ */
+async function setCacheSize(sizeInPages: number = 12800): Promise<boolean> {
+  const sqlquery = `PRAGMA cache_size = ${sizeInPages}`;
+  return new Promise((resolve, reject) => {
+    db!.run(sqlquery, (err) => {
+      if (err) {
+        logger.error('setCacheSize error', { err });
+        reject(false);
+      } else {
+        logger.info(`Cache size set to ${sizeInPages} pages`);
+        resolve(true);
+      }
+    });
+  });
+}
+
+/**
+ * Set SQLite journal mode to WAL for better concurrency
+ */
+async function setJournalMode(): Promise<boolean> {
+  const sqlquery = `PRAGMA journal_mode=WAL`;
+  return new Promise((resolve, reject) => {
+    db!.run(sqlquery, (err) => {
+      if (err) {
+        logger.error('setJournalMode error', { err });
+        reject(false);
+      } else {
+        logger.info('Journal mode set to WAL');
+        resolve(true);
+      }
+    });
+  });
+}
+
+/**
  * Get database instance
  * Throws error if database is not initialized
  */
@@ -77,22 +120,34 @@ export function getDatabase(): sqlite3.Database {
 
 /**
  * Close database connection
+ * Performs WAL checkpoint and ensures data integrity before closing
  */
 export async function closeDatabase(): Promise<void> {
-  return new Promise((resolve) => {
-    if (db) {
-      db.close((err) => {
+  return new Promise<void>((resolve, reject) => {
+    if (!db) {
+      resolve();
+      return;
+    }
+
+    // Perform WAL checkpoint and set synchronous mode before closing
+    db.exec('PRAGMA wal_checkpoint(FULL); PRAGMA synchronous = FULL;', (err) => {
+      if (err) {
+        logger.error('Error during WAL checkpoint', err);
+        reject(err);
+        return;
+      }
+
+      db!.close((err) => {
         if (err) {
           logger.error('Error closing database', err);
+          reject(err);
         } else {
           logger.info('Database connection closed');
+          db = null;
+          resolve();
         }
-        db = null;
-        resolve();
       });
-    } else {
-      resolve();
-    }
+    });
   });
 }
 
@@ -135,7 +190,7 @@ export function dbGet(sql: string, params: any[] = []): Promise<any> {
 export function dbRun(sql: string, params: any[] = []): Promise<sqlite3.RunResult> {
   const database = getDatabase();
   return new Promise((resolve, reject) => {
-    database.run(sql, params, function(err) {
+    database.run(sql, params, function (err) {
       if (err) reject(err);
       else resolve(this);
     });

@@ -40,11 +40,11 @@ export async function createTask(
         settings.minLp || null,
         settings.slippage,
         settings.priorityFee || 0.001,
-        settings.antimevTip || 0,
+        settings.antimevTip || 0.001,
         settings.antiDuplicate ? 1 : 0,
         settings.firstBuyOnly ? 1 : 0,
         settings.maxBuysPerToken || 1
-      ], function(err) {
+      ], function (err) {
         if (err) {
           logger.error('Failed to create task', err);
           reject(err);
@@ -633,7 +633,7 @@ export async function getTasksForChannel(channelId: string): Promise<TaskWithCha
           minLp: row.min_lp,
           slippage: row.slippage,
           priorityFee: row.priority_fee,
-          antimevTip: row.antimev_tip || 0,
+          antimevTip: row.antimev_tip || 0.001,
           antiDuplicate: row.anti_duplicate === 1,
           firstBuyOnly: row.first_buy_only === 1,
           maxBuysPerToken: row.max_buys_per_token
@@ -740,7 +740,7 @@ export async function getOrCreateTemplate(userId: string): Promise<TaskWithChann
         autobuyAmount: 0.1,
         slippage: 15,
         priorityFee: 0.001,
-        antimevTip: 0,
+        antimevTip: 0.001,
         antiDuplicate: true,
         firstBuyOnly: false,
         maxBuysPerToken: 1
@@ -758,11 +758,11 @@ export async function getOrCreateTemplate(userId: string): Promise<TaskWithChann
         defaultSettings.autobuyAmount,
         defaultSettings.slippage,
         defaultSettings.priorityFee,
-        defaultSettings.antimevTip || 0,
+        defaultSettings.antimevTip || 0.001,
         defaultSettings.antiDuplicate ? 1 : 0,
         defaultSettings.firstBuyOnly ? 1 : 0,
         defaultSettings.maxBuysPerToken
-      ], function(err) {
+      ], function (err) {
         if (err) {
           logger.error('Failed to create template', err);
           reject(err);
@@ -803,7 +803,7 @@ export async function confirmTemplate(uuid: string, userId: string): Promise<voi
       UPDATE tasks
       SET is_template = 0, is_active = 1, updated_at = CURRENT_TIMESTAMP
       WHERE uuid = ? AND user_id = ? AND is_template = 1
-    `, [uuid, userId], function(err) {
+    `, [uuid, userId], function (err) {
       if (err) {
         logger.error('Failed to confirm template', err);
         reject(err);
