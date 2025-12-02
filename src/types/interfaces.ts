@@ -12,7 +12,8 @@ export type TaskSettings = {
   minLp?: number; // Minimum liquidity pool (NOT AVAILABLE DATA YET ABOUT TOKEN)
   slippage: number; // Slippage percentage
   priorityFee: number; // Priority fee for transactions
-  antimevTip?: number; // Anti-MEV tip for transactions (optional)
+  antimevTip?: number; // Anti-MEV tip value (stored regardless of toggle state)
+  useAntiMev?: boolean; // Enable/disable anti-MEV protection (toggle)
   antiDuplicate: boolean; // Prevent duplicate buys
   firstBuyOnly: boolean; // Skip token after first execution attempt (regardless of result)
   maxBuysPerToken: number; // Max buys per token (0 = unlimited)
@@ -117,3 +118,14 @@ export interface ChannelStatus {
   tokensDetectedToday: number;
   lastMessageAt?: Date;
 }
+
+// Token blacklist entry
+export type TokenBlacklistEntry = {
+  id?: number;
+  uuid: string;
+  taskId: number;
+  tokenAddress: string;
+  reason?: string;
+  addedBy?: string;
+  addedAt?: Date;
+};

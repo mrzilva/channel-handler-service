@@ -10,7 +10,7 @@ import { config } from './config/env';
 import logger from './utils/logger';
 import { appRouter } from './trpc/routers';
 import { createContext } from './trpc/context';
-import { initDatabase } from './database/init';
+import { initDatabase, closeDatabase } from './database/init';
 import { channelStore } from './services/channelStore';
 import { mtprotoClient } from './mtproto/client';
 import { sessionManager } from './mtproto/sessionManager';
@@ -120,23 +120,51 @@ async function startServer() {
     // Start Apollo Client system signature
     await generateSystemSignature();
 
+    // Graceful shutdown handler
+    async function gracefulShutdown(signal: string) {
+      logger.info(`${signal} received, starting graceful shutdown`);
 
-    // Graceful shutdown
-    process.on('SIGTERM', () => {
-      logger.info('SIGTERM signal received: closing HTTP server');
-      server.close(() => {
-        logger.info('HTTP server closed');
-        process.exit(0);
-      });
-    });
+      // Set timeout to force exit if graceful shutdown hangs
+      const forceExitTimeout = setTimeout(() => {
+        logger.warn('Forcing shutdown after timeout');
+        process.exit(1);
+      }, 10000); // 10 second timeout
 
-    process.on('SIGINT', () => {
-      logger.info('SIGINT signal received: closing HTTP server');
-      server.close(() => {
-        logger.info('HTTP server closed');
+      try {
+        // 1. Stop accepting new connections
+        server.close(() => {
+          logger.info('HTTP server closed');
+        });
+
+        // 2. Disconnect MTProto client
+        try {
+          await mtprotoClient.disconnect();
+          logger.info('MTProto client disconnected');
+        } catch (err) {
+          logger.error('Error disconnecting MTProto', err);
+        }
+
+        // 3. Close database connection
+        try {
+          await closeDatabase();
+          logger.info('Database connection closed');
+        } catch (err) {
+          logger.error('Error closing database', err);
+        }
+
+        logger.info('Graceful shutdown complete');
+        clearTimeout(forceExitTimeout);
         process.exit(0);
-      });
-    });
+      } catch (error) {
+        logger.error('Error during graceful shutdown', error);
+        clearTimeout(forceExitTimeout);
+        process.exit(1);
+      }
+    }
+
+    // Signal handlers
+    process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+    process.on('SIGINT', () => gracefulShutdown('SIGINT'));
   } catch (error) {
     logger.error('Failed to start server', error);
     process.exit(1);

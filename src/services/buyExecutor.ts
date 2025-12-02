@@ -5,6 +5,7 @@
 
 import { executeBuyMutation } from '../graphql/buy';
 import * as executionRepo from '../database/repositories/executionRepo';
+import * as blacklistRepo from '../database/repositories/blacklistRepo';
 import { TaskSettings } from '../types/interfaces';
 import logger from '../utils/logger';
 
@@ -23,6 +24,7 @@ export async function executeBuy(
   userId: string,
   taskId: string,
   channelId: string,
+  channelName: string | undefined,
   tokenAddress: string,
   settings: TaskSettings
 ): Promise<ExecuteBuyResult> {
@@ -40,7 +42,7 @@ export async function executeBuy(
     }
 
     // Check duplicate if anti-duplicate is enabled (only successful buys)
-    if (settings.antiDuplicate && !settings.firstBuyOnly) {
+    /*if (settings.antiDuplicate && !settings.firstBuyOnly) {
       const isDuplicate = await executionRepo.checkDuplicateBuy(userId, tokenAddress);
       if (isDuplicate) {
         logger.info(`Token ${tokenAddress} already bought for user ${userId}`);
@@ -49,7 +51,7 @@ export async function executeBuy(
           error: 'Token already purchased by this user'
         };
       }
-    }
+    }*/
 
     // Check max buys per token limit (0 means unlimited)
     if (settings.maxBuysPerToken > 0) {
@@ -66,11 +68,23 @@ export async function executeBuy(
       }
     }
 
+    // Check token blacklist for this task
+    const taskIdNum = Number(taskId);
+    const isBlacklisted = await blacklistRepo.isTokenBlacklisted(taskIdNum, tokenAddress);
+    if (isBlacklisted) {
+      logger.info(`Token ${tokenAddress} is blacklisted for task ${taskIdNum}`);
+      return {
+        success: false,
+        error: 'Token is blacklisted for this task'
+      };
+    }
+
     // Record attempt
     const executionId = await executionRepo.recordExecution({
       taskId: Number(taskId),
       userId,
       channelId,
+      channelName,
       tokenAddress,
       amount: settings.autobuyAmount || 0.1,
       status: 'pending'
@@ -79,18 +93,23 @@ export async function executeBuy(
     // Execute buy through GraphQL
     logger.info(`Executing buy for token ${tokenAddress}`, { channelId, userId });
 
+    // Determine antimevTip based on useAntiMev toggle
+    const antimevTipValue = settings.useAntiMev
+      ? (settings.antimevTip || 0)  // Use stored value if enabled
+      : 0;                            // Force to 0 if disabled
+
     const buyResult = await executeBuyMutation(
       Number(userId),
       tokenAddress,
       settings.autobuyAmount || 0.1,
       settings.slippage || 15,
       settings.priorityFee || 0.001,
-      settings.antimevTip || 0
+      antimevTipValue
     );
 
     if (buyResult.success) {
       // Update execution as successful
-      await executionRepo.updateExecutionStatus(executionId, 'success', buyResult.transactionId);
+      await executionRepo.updateExecutionStatus(executionId, userId, 'success', buyResult.transactionId);
 
       logger.info(`Buy successful for token ${tokenAddress}`, {
         channelId,
@@ -104,7 +123,7 @@ export async function executeBuy(
       };
     } else {
       // Update execution as failed
-      await executionRepo.updateExecutionStatus(executionId, 'failed', undefined, buyResult.error);
+      await executionRepo.updateExecutionStatus(executionId, userId, 'failed', undefined, buyResult.error);
 
       logger.error(`Buy failed for token ${tokenAddress}`, {
         channelId,

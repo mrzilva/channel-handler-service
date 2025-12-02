@@ -17,7 +17,9 @@
     "dev": "nodemon --exec ts-node src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "generate-session": "ts-node scripts/generate-session.ts",
+    "check-env": "ts-node scripts/check-env.ts"
   },
   "keywords": [
     "telegram",

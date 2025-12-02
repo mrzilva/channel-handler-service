@@ -20,9 +20,10 @@ const taskSettingsSchema = z.object({
   slippage: z.number().min(0).max(100).default(15),
   priorityFee: z.number().min(0).default(0.001),
   antimevTip: z.number().min(0).optional(),
+  useAntiMev: z.boolean().default(false),
   antiDuplicate: z.boolean().default(true),
   firstBuyOnly: z.boolean().default(false),
-  maxBuysPerToken: z.number().min(0).max(10).default(1),
+  maxBuysPerToken: z.number().min(0).max(99999999).default(0),
 });
 export const taskRouter = router({
   /**
@@ -45,9 +46,10 @@ export const taskRouter = router({
           slippage: input.settings.slippage || 15,
           priorityFee: input.settings.priorityFee || 0.001,
           antimevTip: input.settings.antimevTip || 0.001,
+          useAntiMev: input.settings.useAntiMev ?? false,
           antiDuplicate: input.settings.antiDuplicate ?? true,
           firstBuyOnly: input.settings.firstBuyOnly ?? false,
-          maxBuysPerToken: input.settings.maxBuysPerToken || 1,
+          maxBuysPerToken: input.settings.maxBuysPerToken || 0,
           maxMcap: input.settings.maxMcap,
           minMcap: input.settings.minMcap,
           maxLp: input.settings.maxLp,
@@ -480,13 +482,14 @@ export const taskRouter = router({
           z.object({ slippage: z.number().min(0.1).max(100) }),
           z.object({ priorityFee: z.number().min(0) }),
           z.object({ antimevTip: z.number().min(0) }),
+          z.object({ useAntiMev: z.boolean() }),
           z.object({ maxMcap: z.number().min(0).nullable() }),
           z.object({ minMcap: z.number().min(0).nullable() }),
           z.object({ maxLp: z.number().min(0).nullable() }),
           z.object({ minLp: z.number().min(0).nullable() }),
           z.object({ antiDuplicate: z.boolean() }),
           z.object({ firstBuyOnly: z.boolean() }),
-          z.object({ maxBuysPerToken: z.number().min(0).max(10) }),
+          z.object({ maxBuysPerToken: z.number().min(0).max(99999999) }),
         ]),
       })
     )

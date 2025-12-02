@@ -35,49 +35,73 @@ type TotalRow = {
 
 /**
  * Record a buy execution
+ * Verifies task ownership before recording to prevent creating fake executions for other users' tasks
  */
 export async function recordExecution(execution: ExecutionRecord): Promise<number> {
   return new Promise((resolve, reject) => {
     const db = getDatabase();
 
-    const sql = `
-      INSERT INTO task_executions (
-        task_id, user_id, channel_id, channel_name, token_address,
-        token_symbol, transaction_sign, amount, status,
-        execution_reason, error_message, processed_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `;
+    // First, verify that the task belongs to the user
+    const verifySQL = 'SELECT 1 FROM tasks WHERE id = ? AND user_id = ? LIMIT 1';
 
-    db.run(sql, [
-      execution.taskId,
-      execution.userId,
-      execution.channelId,
-      execution.channelName,
-      execution.tokenAddress,
-      execution.tokenSymbol,
-      execution.transactionSign,
-      execution.amount,
-      execution.status,
-      execution.executionReason,
-      execution.errorMessage,
-      execution.processedAt || new Date().toISOString()
-    ], function(err) {
-      if (err) {
-        logger.error('Failed to record execution', err);
-        reject(err);
-      } else {
-        logger.info('Execution recorded', { id: this.lastID, userId: execution.userId });
-        resolve(this.lastID);
+    db.get(verifySQL, [execution.taskId, execution.userId], (verifyErr, row) => {
+      if (verifyErr) {
+        logger.error('Failed to verify task ownership', verifyErr);
+        reject(verifyErr);
+        return;
       }
+
+      if (!row) {
+        logger.error('Task ownership verification failed', {
+          taskId: execution.taskId,
+          userId: execution.userId
+        });
+        reject(new Error('Task not found or access denied'));
+        return;
+      }
+
+      // Task ownership verified, proceed with insert
+      const sql = `
+        INSERT INTO task_executions (
+          task_id, user_id, channel_id, channel_name, token_address,
+          token_symbol, transaction_sign, amount, status,
+          execution_reason, error_message, processed_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `;
+
+      db.run(sql, [
+        execution.taskId,
+        execution.userId,
+        execution.channelId,
+        execution.channelName,
+        execution.tokenAddress,
+        execution.tokenSymbol,
+        execution.transactionSign,
+        execution.amount,
+        execution.status,
+        execution.executionReason,
+        execution.errorMessage,
+        execution.processedAt || new Date().toISOString()
+      ], function(err) {
+        if (err) {
+          logger.error('Failed to record execution', err);
+          reject(err);
+        } else {
+          logger.info('Execution recorded', { id: this.lastID, userId: execution.userId });
+          resolve(this.lastID);
+        }
+      });
     });
   });
 }
 
 /**
  * Update execution status
+ * Includes ownership verification to prevent cross-user execution tampering
  */
 export async function updateExecutionStatus(
   id: number,
+  userId: string,
   status: 'success' | 'failed',
   transactionSign?: string,
   errorMessage?: string
@@ -88,15 +112,18 @@ export async function updateExecutionStatus(
     const sql = `
       UPDATE task_executions
       SET status = ?, transaction_sign = ?, error_message = ?, processed_at = CURRENT_TIMESTAMP
-      WHERE id = ?
+      WHERE id = ? AND user_id = ?
     `;
 
-    db.run(sql, [status, transactionSign, errorMessage, id], (err) => {
+    db.run(sql, [status, transactionSign, errorMessage, id, userId], function(err) {
       if (err) {
         logger.error('Failed to update execution status', err);
         reject(err);
+      } else if (this.changes === 0) {
+        logger.error('Execution not found or access denied', { id, userId });
+        reject(new Error('Execution not found or access denied'));
       } else {
-        logger.info('Execution status updated', { id, status });
+        logger.info('Execution status updated', { id, status, userId });
         resolve();
       }
     });

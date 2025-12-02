@@ -25,6 +25,7 @@ export type JoinChannelResult = {
   channelId: string;
   channelInfo?: ChannelInfo;
   error?: string;
+  alreadyParticipant?: boolean;
 };
 
 export type MessageHandler = (message: Api.Message) => void | Promise<void>;

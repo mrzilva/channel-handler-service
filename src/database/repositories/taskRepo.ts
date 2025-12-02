@@ -27,8 +27,8 @@ export async function createTask(
         INSERT INTO tasks (
           uuid, user_id, task_name, is_active,
           autobuy_amount, max_mcap, min_mcap, max_lp, min_lp,
-          slippage, priority_fee, antimev_tip, anti_duplicate, first_buy_only, max_buys_per_token
-        ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          slippage, priority_fee, antimev_tip, use_antimev, anti_duplicate, first_buy_only, max_buys_per_token
+        ) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `, [
         uuid,  // Add UUID as first parameter
         userId,
@@ -41,9 +41,10 @@ export async function createTask(
         settings.slippage,
         settings.priorityFee || 0.001,
         settings.antimevTip || 0.001,
+        settings.useAntiMev === true ? 1 : 0,  // Default false
         settings.antiDuplicate ? 1 : 0,
         settings.firstBuyOnly ? 1 : 0,
-        settings.maxBuysPerToken || 1
+        settings.maxBuysPerToken || 0
       ], function (err) {
         if (err) {
           logger.error('Failed to create task', err);
@@ -140,6 +141,7 @@ export async function getUserTasks(userId: string): Promise<TaskWithChannels[]> 
               slippage: row.slippage,
               priorityFee: row.priority_fee,
               antimevTip: row.antimev_tip || 0,
+              useAntiMev: row.use_antimev === 1,
               antiDuplicate: row.anti_duplicate === 1,
               firstBuyOnly: row.first_buy_only === 1,
               maxBuysPerToken: row.max_buys_per_token
@@ -164,6 +166,11 @@ export async function getUserTasks(userId: string): Promise<TaskWithChannels[]> 
 
 /**
  * Get a specific task by ID
+ *
+ * ⚠️ SECURITY WARNING: INTERNAL USE ONLY - NO OWNERSHIP VERIFICATION
+ * This function does NOT verify that the task belongs to any specific user.
+ * Do NOT expose this function via public API. Use getTaskByUuid() with router verification instead.
+ * Only use this function after ownership has been verified elsewhere in the call chain.
  */
 export async function getTask(taskId: number): Promise<TaskWithChannels | null> {
   return new Promise((resolve, reject) => {
@@ -212,6 +219,7 @@ export async function getTask(taskId: number): Promise<TaskWithChannels | null> 
             slippage: row.slippage,
             priorityFee: row.priority_fee,
             antimevTip: row.antimev_tip || 0,
+            useAntiMev: row.use_antimev === 1,
             antiDuplicate: row.anti_duplicate === 1,
             firstBuyOnly: row.first_buy_only === 1,
             maxBuysPerToken: row.max_buys_per_token
@@ -285,6 +293,7 @@ export async function getTaskByUuid(uuid: string): Promise<TaskWithChannels | nu
             slippage: row.slippage,
             priorityFee: row.priority_fee,
             antimevTip: row.antimev_tip || 0,
+            useAntiMev: row.use_antimev === 1,
             antiDuplicate: row.anti_duplicate === 1,
             firstBuyOnly: row.first_buy_only === 1,
             maxBuysPerToken: row.max_buys_per_token
@@ -309,6 +318,10 @@ export async function getTaskByUuid(uuid: string): Promise<TaskWithChannels | nu
 
 /**
  * Update task settings
+ *
+ * ⚠️ SECURITY WARNING: INTERNAL USE ONLY - NO OWNERSHIP VERIFICATION
+ * This function does NOT verify that the task belongs to any specific user.
+ * Do NOT expose this function via public API. Use updateTaskByUuid() with router verification instead.
  */
 export async function updateTask(
   taskId: number,
@@ -363,6 +376,10 @@ export async function updateTask(
       if (s.antimevTip !== undefined) {
         fields.push('antimev_tip = ?');
         values.push(s.antimevTip);
+      }
+      if (s.useAntiMev !== undefined) {
+        fields.push('use_antimev = ?');
+        values.push(s.useAntiMev ? 1 : 0);
       }
       if (s.antiDuplicate !== undefined) {
         fields.push('anti_duplicate = ?');
@@ -433,6 +450,10 @@ export async function updateTaskByUuid(
 
 /**
  * Delete a task
+ *
+ * ⚠️ SECURITY WARNING: INTERNAL USE ONLY - NO OWNERSHIP VERIFICATION
+ * This function does NOT verify that the task belongs to any specific user.
+ * Do NOT expose this function via public API. Use deleteTaskByUuid() with router verification instead.
  */
 export async function deleteTask(taskId: number): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -480,6 +501,10 @@ export async function deleteTaskByUuid(uuid: string): Promise<void> {
 
 /**
  * Add channels to a task
+ *
+ * ⚠️ SECURITY WARNING: INTERNAL USE ONLY - NO OWNERSHIP VERIFICATION
+ * This function does NOT verify that the task belongs to any specific user.
+ * Do NOT expose this function via public API. Use addChannelsToTaskByUuid() with router verification instead.
  */
 export async function addChannelsToTask(taskId: number, channelIds: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -536,6 +561,10 @@ export async function addChannelsToTaskByUuid(uuid: string, channelIds: string[]
 
 /**
  * Remove channels from a task
+ *
+ * ⚠️ SECURITY WARNING: INTERNAL USE ONLY - NO OWNERSHIP VERIFICATION
+ * This function does NOT verify that the task belongs to any specific user.
+ * Do NOT expose this function via public API. Use removeChannelsFromTaskByUuid() with router verification instead.
  */
 export async function removeChannelsFromTask(taskId: number, channelIds: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -636,6 +665,7 @@ export async function getTasksForChannel(channelId: string): Promise<TaskWithCha
           slippage: row.slippage,
           priorityFee: row.priority_fee,
           antimevTip: row.antimev_tip || 0.001,
+          useAntiMev: row.use_antimev === 1,
           antiDuplicate: row.anti_duplicate === 1,
           firstBuyOnly: row.first_buy_only === 1,
           maxBuysPerToken: row.max_buys_per_token
@@ -652,6 +682,10 @@ export async function getTasksForChannel(channelId: string): Promise<TaskWithCha
 
 /**
  * Toggle channel active status within a task
+ *
+ * ⚠️ SECURITY WARNING: INTERNAL USE ONLY - NO OWNERSHIP VERIFICATION
+ * This function does NOT verify that the task belongs to any specific user.
+ * Do NOT expose this function via public API. Use toggleTaskChannelByUuid() with router verification instead.
  */
 export async function toggleTaskChannel(taskId: number, channelId: string, isActive: boolean): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -743,24 +777,28 @@ export async function getOrCreateTemplate(userId: string): Promise<TaskWithChann
         slippage: 15,
         priorityFee: 0.001,
         antimevTip: 0.001,
+        useAntiMev: false,
         antiDuplicate: true,
         firstBuyOnly: false,
-        maxBuysPerToken: 1
+        maxBuysPerToken: 0
       };
 
       db.run(`
         INSERT INTO tasks (
           uuid, user_id, task_name, is_active, is_template,
-          autobuy_amount, slippage, priority_fee, antimev_tip, anti_duplicate, first_buy_only, max_buys_per_token
-        ) VALUES (?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?)
+          autobuy_amount, slippage, priority_fee, antimev_tip, use_antimev, anti_duplicate, first_buy_only, max_buys_per_token
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `, [
         uuid,
         userId,
         'New Task',  // Default name
+        0,  // is_active (template starts inactive)
+        1,  // is_template (this is a template)
         defaultSettings.autobuyAmount,
         defaultSettings.slippage,
         defaultSettings.priorityFee,
         defaultSettings.antimevTip || 0.001,
+        defaultSettings.useAntiMev === true ? 1 : 0,
         defaultSettings.antiDuplicate ? 1 : 0,
         defaultSettings.firstBuyOnly ? 1 : 0,
         defaultSettings.maxBuysPerToken

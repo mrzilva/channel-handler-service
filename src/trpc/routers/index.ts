@@ -8,6 +8,7 @@ import { channelRouter } from './channelRouter';
 import { taskRouter } from './taskRouter';
 import { healthRouter } from './healthRouter';
 import { adminRouter } from './adminRouter';
+import { blacklistRouter } from './blacklistRouter';
 
 /**
  * Main app router
@@ -19,6 +20,9 @@ export const appRouter = router({
 
   // Task management routes
   tasks: taskRouter,
+
+  // Token blacklist routes
+  blacklist: blacklistRouter,
 
   // Admin routes for managing public channel list
   admin: adminRouter,

@@ -136,10 +136,116 @@ class MTProtoClient {
         channelInfo: channelId ? (await this.getChannelInfo(channelId)) ?? undefined : undefined
       };
     } catch (error: any) {
+      // Handle USER_ALREADY_PARTICIPANT as success (user is already in the channel)
+      if (error.message && error.message.includes('USER_ALREADY_PARTICIPANT')) {
+        logger.warn('User already participant in channel, treating as success', { inviteLink });
+
+        // Use CheckChatInvite to get channel info
+        try {
+          let channelId: string = '';
+          let channelInfo: ChannelInfo | null = null;
+
+          if (inviteLink.includes('/+') || inviteLink.includes('/joinchat/')) {
+            // For private channels, use CheckChatInvite
+            const hash = inviteLink.split(/\/\+|\/joinchat\//)[1];
+
+            const chatInvite = await this.client!.invoke(
+              new Api.messages.CheckChatInvite({ hash })
+            );
+
+            if (chatInvite instanceof Api.ChatInviteAlready) {
+              const chat = chatInvite.chat;
+              if (chat instanceof Api.Channel) {
+                channelId = chat.id.toString();
+                channelInfo = {
+                  id: channelId,
+                  title: chat.title || 'Unknown',
+                  username: chat.username,
+                  participantCount: chat.participantsCount,
+                  isPublic: chat.username ? true : false
+                };
+              }
+            }
+
+            return {
+              success: true,
+              channelId,
+              channelInfo: channelInfo ?? undefined,
+              alreadyParticipant: true
+            };
+          } else {
+            // For public channels, get info by username
+            const username = inviteLink.startsWith('@')
+              ? inviteLink.substring(1)
+              : inviteLink.replace('https://t.me/', '');
+            channelInfo = await this.getChannelInfoByUsername(username);
+            channelId = channelInfo?.id || '';
+
+            return {
+              success: true,
+              channelId,
+              channelInfo: channelInfo ?? undefined,
+              alreadyParticipant: true
+            };
+          }
+        } catch (infoError) {
+          logger.error('Failed to get channel info for already-joined channel', { inviteLink, error: infoError });
+          return {
+            success: true,
+            channelId: '',
+            alreadyParticipant: true
+          };
+        }
+      }
+
       logger.error('Failed to join channel', { inviteLink, error: error.message });
       return {
         success: false,
         channelId: '',
+        error: error.message
+      };
+    }
+  }
+
+  /**
+   * Leave a channel
+   */
+  async leaveChannel(channelId: string): Promise<{ success: boolean; error?: string }> {
+    if (!this.client) {
+      return {
+        success: false,
+        error: 'Client not initialized'
+      };
+    }
+
+    try {
+      await this.client.invoke(
+        new Api.channels.LeaveChannel({
+          channel: channelId
+        })
+      );
+
+      logger.info('Successfully left channel', { channelId });
+
+      return {
+        success: true
+      };
+    } catch (error: any) {
+      // If channel not found or already left, treat as success
+      if (error.message && (
+        error.message.includes('CHANNEL_INVALID') ||
+        error.message.includes('CHANNEL_PRIVATE') ||
+        error.message.includes('USER_NOT_PARTICIPANT')
+      )) {
+        logger.warn('Channel not found or already left, treating as success', { channelId, error: error.message });
+        return {
+          success: true
+        };
+      }
+
+      logger.error('Failed to leave channel', { channelId, error: error.message });
+      return {
+        success: false,
         error: error.message
       };
     }

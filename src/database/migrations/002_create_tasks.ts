@@ -27,7 +27,7 @@ const migration: Migration = {
           min_lp REAL,
           slippage REAL DEFAULT 15,
           priority_fee REAL DEFAULT 0.001,
-          anti_duplicate INTEGER DEFAULT 1,
+          anti_duplicate INTEGER DEFAULT 0,
           max_buys_per_token INTEGER DEFAULT 1,
 
           -- Timestamps

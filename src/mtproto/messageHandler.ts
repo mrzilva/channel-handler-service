@@ -62,6 +62,9 @@ class MessageHandler {
       // Get all tasks that include this channel
       const tasks = await taskRepo.getTasksForChannel(channelId);
 
+      // Get channel info for display name
+      const channelInfo = channelStore.getChannel(channelId);
+
       // Process buy for each task
       for (const task of tasks) {
         if (!task.isActive) continue;
@@ -71,6 +74,7 @@ class MessageHandler {
             task.userId,
             task.id.toString(),
             channelId,
+            channelInfo?.displayName,
             parseResult.address,
             task.settings
           );

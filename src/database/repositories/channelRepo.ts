@@ -197,10 +197,10 @@ async function getChannelsPaginated(
       const total = countRow?.total || 0;
       const totalPages = Math.ceil(total / limit);
 
-      // Get paginated channels
+      // Get paginated channels - promoted first, then alphabetically
       const sql = includeInactive
-        ? 'SELECT * FROM channels ORDER BY display_name LIMIT ? OFFSET ?'
-        : 'SELECT * FROM channels WHERE is_active = 1 ORDER BY display_name LIMIT ? OFFSET ?';
+        ? 'SELECT * FROM channels ORDER BY promoted DESC, display_name ASC LIMIT ? OFFSET ?'
+        : 'SELECT * FROM channels WHERE is_active = 1 ORDER BY promoted DESC, display_name ASC LIMIT ? OFFSET ?';
 
       type ChannelRow = {
         channel_id: string;

@@ -61,6 +61,14 @@ export const adminRouter = router({
         const channelId = joinResult.channelId;
         const channelInfo = joinResult.channelInfo;
 
+        // Validate channelId is not empty
+        if (!channelId || channelId.trim() === '') {
+          throw new TRPCError({
+            code: 'INTERNAL_SERVER_ERROR',
+            message: 'Failed to get channel ID. The channel might be private or inaccessible.'
+          });
+        }
+
         // Save to database using repository pattern
         await channelRepo.addChannel(
           channelId,
@@ -128,6 +136,17 @@ export const adminRouter = router({
             code: 'FORBIDDEN',
             message: 'Admin permission required. User is not in admin list.'
           });
+        }
+
+        // Leave the channel via MTProto if client is connected
+        if (mtprotoClient.isConnected()) {
+          try {
+            await mtprotoClient.leaveChannel(input.channelId);
+            logger.info(`Left Telegram channel: ${input.channelId}`);
+          } catch (error) {
+            // Log but don't fail - channel might already be left or invalid
+            logger.warn(`Could not leave channel ${input.channelId}, continuing with removal`, error);
+          }
         }
 
         // Use repository pattern for database operation
