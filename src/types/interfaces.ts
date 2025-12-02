@@ -129,3 +129,33 @@ export type TokenBlacklistEntry = {
   addedBy?: string;
   addedAt?: Date;
 };
+
+// Telegram account for multi-account support
+export type TelegramAccount = {
+  id: number;
+  uuid: string;
+  accountName: string;
+  phoneNumber: string;
+  sessionString: string;
+  apiId: number;
+  apiHash: string;
+  isActive: boolean;
+  isConnected: boolean;
+  lastConnectedAt?: Date;
+  lastDisconnectReason?: string;
+  messagesProcessed: number;
+  addedAt: Date;
+  addedBy?: string;
+};
+
+// Account-channel join status
+export type AccountChannelStatus = {
+  id: number;
+  accountId: number;
+  channelId: string;
+  joinStatus: 'joined' | 'pending' | 'failed' | 'left';
+  joinedAt?: Date;
+  joinAttempts: number;
+  lastJoinAttempt?: Date;
+  lastError?: string;
+};

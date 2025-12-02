@@ -13,8 +13,11 @@ import { createContext } from './trpc/context';
 import { initDatabase, closeDatabase } from './database/init';
 import { channelStore } from './services/channelStore';
 import { mtprotoClient } from './mtproto/client';
+import { accountManager } from './mtproto/accountManager';
+import { messageHandler } from './mtproto/messageHandler';
 import { sessionManager } from './mtproto/sessionManager';
 import { generateSystemSignature } from './graphql/graphql-client';
+import * as accountRepo from './database/repositories/accountRepo';
 
 // Create Express app
 const app = express();
@@ -79,34 +82,55 @@ async function startServer() {
     await channelStore.loadFromDatabase();
     logger.info(`Loaded ${channelStore.size()} channels to monitor`);
 
-    // Initialize MTProto client if session exists
+    // Initialize multi-account system
     try {
-      const sessionString = await sessionManager.loadSession();
-      if (sessionString) {
-        logger.info('Initializing MTProto client...');
+      // Check if there are any accounts in the database
+      const accounts = await accountRepo.getAllActiveAccounts();
 
-        const apiId = process.env.TELEGRAM_API_ID;
-        const apiHash = process.env.TELEGRAM_API_HASH;
+      if (accounts.length > 0) {
+        logger.info(`Found ${accounts.length} active Telegram account(s) in database`);
 
-        if (apiId && apiHash) {
-          await mtprotoClient.initialize({
-            apiId: parseInt(apiId),
-            apiHash,
-            session: sessionString
-          });
-          logger.info('MTProto client connected successfully');
-        } else {
-          logger.warn('MTProto credentials not configured. Channel monitoring disabled.');
-          logger.info('To enable: 1) Add TELEGRAM_API_ID and TELEGRAM_API_HASH to .env');
-          logger.info('            2) Run: pnpm generate-session');
-        }
+        // Set message handler for account manager
+        accountManager.setMessageHandler(async (message, accountId, accountName) => {
+          await messageHandler.processMessage(message, accountId, accountName);
+        });
+
+        // Initialize all accounts
+        await accountManager.initialize();
+
+        const connectedCount = accountManager.getAccountsStatus().filter(a => a.isConnected).length;
+        logger.info(`Multi-account system initialized: ${connectedCount}/${accounts.length} accounts connected`);
       } else {
-        logger.info('No Telegram session found. To enable channel monitoring:');
-        logger.info('1) Add TELEGRAM_API_ID and TELEGRAM_API_HASH to .env');
-        logger.info('2) Run: pnpm generate-session');
+        // Fallback to legacy single-account mode
+        logger.info('No accounts in database, attempting legacy single-account mode...');
+
+        const sessionString = await sessionManager.loadSession();
+        if (sessionString) {
+          logger.info('Initializing legacy MTProto client...');
+
+          const apiId = process.env.TELEGRAM_API_ID;
+          const apiHash = process.env.TELEGRAM_API_HASH;
+
+          if (apiId && apiHash) {
+            await mtprotoClient.initialize({
+              apiId: parseInt(apiId),
+              apiHash,
+              session: sessionString
+            });
+            logger.info('Legacy MTProto client connected successfully');
+          } else {
+            logger.warn('MTProto credentials not configured. Channel monitoring disabled.');
+            logger.info('To enable: 1) Add TELEGRAM_API_ID and TELEGRAM_API_HASH to .env');
+            logger.info('            2) Run: pnpm generate-session');
+          }
+        } else {
+          logger.info('No Telegram session found. To add accounts:');
+          logger.info('1) Use admin API to add accounts with session strings');
+          logger.info('2) Or use legacy mode: Add TELEGRAM_API_ID/TELEGRAM_API_HASH to .env and run: pnpm generate-session');
+        }
       }
     } catch (error) {
-      logger.error('Failed to initialize MTProto client', error);
+      logger.error('Failed to initialize Telegram system', error);
       logger.info('Service will run without channel monitoring');
     }
 
@@ -136,12 +160,19 @@ async function startServer() {
           logger.info('HTTP server closed');
         });
 
-        // 2. Disconnect MTProto client
+        // 2. Disconnect all Telegram accounts
         try {
-          await mtprotoClient.disconnect();
-          logger.info('MTProto client disconnected');
+          // Shutdown account manager (handles all multi-account clients)
+          await accountManager.shutdown();
+          logger.info('Account manager shut down');
+
+          // Also disconnect legacy client if it was used
+          if (mtprotoClient.isConnected()) {
+            await mtprotoClient.disconnect();
+            logger.info('Legacy MTProto client disconnected');
+          }
         } catch (err) {
-          logger.error('Error disconnecting MTProto', err);
+          logger.error('Error disconnecting Telegram clients', err);
         }
 
         // 3. Close database connection

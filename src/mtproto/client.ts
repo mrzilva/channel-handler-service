@@ -25,6 +25,32 @@ class MTProtoClient {
     reconnecting: false,
     connectionAttempts: 0
   };
+  private accountId?: number;
+  private accountName?: string;
+  private messageCallback?: (message: Api.Message) => void;
+  private disconnectCallback?: () => void;
+
+  /**
+   * Set account identifiers (for multi-account support)
+   */
+  setAccountInfo(accountId: number, accountName: string): void {
+    this.accountId = accountId;
+    this.accountName = accountName;
+  }
+
+  /**
+   * Set message handler callback
+   */
+  setMessageHandler(callback: (message: Api.Message) => void): void {
+    this.messageCallback = callback;
+  }
+
+  /**
+   * Set disconnect handler callback
+   */
+  onDisconnect(callback: () => void): void {
+    this.disconnectCallback = callback;
+  }
 
   /**
    * Initialize the client
@@ -41,9 +67,25 @@ class MTProtoClient {
         config.apiHash,
         {
           connectionRetries: 5,
-          autoReconnect: true
+          autoReconnect: true,
+          // Suppress noisy timeout errors from update loop
+          useWSS: false
         }
       );
+
+      // Suppress harmless timeout errors from Telegram's update loop
+      // These are normal connection timeouts during long-polling
+      const originalConsoleError = console.error;
+      console.error = (...args: any[]) => {
+        const errorStr = args.join(' ');
+        // Filter out known harmless errors
+        if (errorStr.includes('TIMEOUT') && errorStr.includes('updates.js')) {
+          // Silently ignore - this is normal long-polling behavior
+          return;
+        }
+        // Log all other errors normally
+        originalConsoleError.apply(console, args);
+      };
 
       // Connect to Telegram
       await this.client.connect();
@@ -321,8 +363,12 @@ class MTProtoClient {
     this.client.addEventHandler(
       async (event: NewMessageEvent) => {
         try {
-          // Process message through handler
-          await messageHandler.processMessage(event.message);
+          // Use custom callback if set (multi-account mode), otherwise use singleton
+          if (this.messageCallback) {
+            this.messageCallback(event.message);
+          } else {
+            await messageHandler.processMessage(event.message);
+          }
         } catch (error) {
           logger.error('Error in message handler', error);
         }
@@ -366,5 +412,8 @@ class MTProtoClient {
   }
 }
 
-// Export singleton instance
+// Export class for multi-account support
+export { MTProtoClient };
+
+// Export singleton instance for backwards compatibility
 export const mtprotoClient = new MTProtoClient();

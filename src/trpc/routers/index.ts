@@ -9,6 +9,7 @@ import { taskRouter } from './taskRouter';
 import { healthRouter } from './healthRouter';
 import { adminRouter } from './adminRouter';
 import { blacklistRouter } from './blacklistRouter';
+import { accountRouter } from './accountRouter';
 
 /**
  * Main app router
@@ -23,6 +24,9 @@ export const appRouter = router({
 
   // Token blacklist routes
   blacklist: blacklistRouter,
+
+  // Telegram account management routes
+  accounts: accountRouter,
 
   // Admin routes for managing public channel list
   admin: adminRouter,

@@ -18,8 +18,15 @@ class MessageHandler {
 
   /**
    * Process incoming channel message
+   * @param message - Telegram message to process
+   * @param accountId - ID of the account that received the message (optional for backwards compatibility)
+   * @param accountName - Name of the account that received the message (optional for backwards compatibility)
    */
-  async processMessage(message: Api.Message): Promise<void> {
+  async processMessage(
+    message: Api.Message,
+    accountId?: number,
+    accountName?: string
+  ): Promise<void> {
     try {
       // Get channel ID
       const channelId = this.getChannelId(message);
@@ -56,7 +63,8 @@ class MessageHandler {
       logger.info('Token detected in channel', {
         channelId,
         tokenAddress: parseResult.address,
-        method: parseResult.method
+        method: parseResult.method,
+        processedBy: accountName ? `${accountName} (${accountId})` : 'single-account-mode'
       });
 
       // Get all tasks that include this channel
