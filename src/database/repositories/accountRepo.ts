@@ -64,6 +64,7 @@ export async function getAccountByUuid(uuid: string): Promise<TelegramAccount | 
 export async function addAccount(account: {
   accountName: string;
   phoneNumber: string;
+  telegramUserId?: string;
   sessionString: string;
   apiId: number;
   apiHash: string;
@@ -73,11 +74,11 @@ export async function addAccount(account: {
     const uuid = randomUUID();
     const result = await dbRun(`
       INSERT INTO telegram_accounts (
-        uuid, account_name, phone_number, session_string, api_id, api_hash, added_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)
-    `, [uuid, account.accountName, account.phoneNumber, account.sessionString, account.apiId, account.apiHash, account.addedBy || null]);
+        uuid, account_name, phone_number, telegram_user_id, session_string, api_id, api_hash, added_by
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `, [uuid, account.accountName, account.phoneNumber, account.telegramUserId || null, account.sessionString, account.apiId, account.apiHash, account.addedBy || null]);
 
-    logger.info('Account added', { accountId: result.lastID, accountName: account.accountName });
+    logger.info('Account added', { accountId: result.lastID, accountName: account.accountName, telegramUserId: account.telegramUserId });
     return result.lastID;
   } catch (error) {
     logger.error('Failed to add account', { error, accountName: account.accountName });
@@ -122,6 +123,28 @@ export async function incrementMessagesProcessed(accountId: number): Promise<voi
   } catch (error) {
     logger.error('Failed to increment messages processed', { error, accountId });
     // Don't throw - this is not critical
+  }
+}
+
+/**
+ * Update telegram user ID for an account
+ * Used to populate telegramUserId for existing accounts that were added before this field existed
+ */
+export async function updateTelegramUserId(
+  accountId: number,
+  telegramUserId: string
+): Promise<void> {
+  try {
+    await dbRun(`
+      UPDATE telegram_accounts
+      SET telegram_user_id = ?
+      WHERE id = ?
+    `, [telegramUserId, accountId]);
+
+    logger.info('Account telegram_user_id updated', { accountId, telegramUserId });
+  } catch (error) {
+    logger.error('Failed to update telegram_user_id', { error, accountId });
+    throw error;
   }
 }
 
@@ -218,6 +241,7 @@ function mapRowToAccount(row: any): TelegramAccount {
     uuid: row.uuid,
     accountName: row.account_name,
     phoneNumber: row.phone_number,
+    telegramUserId: row.telegram_user_id || undefined,
     sessionString: row.session_string,
     apiId: row.api_id,
     apiHash: row.api_hash,

@@ -93,9 +93,34 @@ class AccountManager {
         session: account.sessionString
       });
 
+      // If account doesn't have telegramUserId, fetch it from Telegram
+      // This handles existing accounts that were added before this field existed
+      let updatedAccount = account;
+      if (!account.telegramUserId) {
+        try {
+          const telegramClient = client.getClient();
+          if (telegramClient) {
+            const me = await telegramClient.getMe();
+            const telegramUserId = me.id.toString();
+            await accountRepo.updateTelegramUserId(account.id, telegramUserId);
+            updatedAccount = { ...account, telegramUserId };
+            logger.info(`Populated telegramUserId for existing account ${account.accountName}`, {
+              accountId: account.id,
+              telegramUserId
+            });
+          }
+        } catch (error) {
+          logger.warn(`Failed to fetch telegramUserId for account ${account.accountName}`, {
+            accountId: account.id,
+            error
+          });
+          // Continue anyway - account can still work without this
+        }
+      }
+
       // Store client instance
       this.clients.set(account.id, {
-        account,
+        account: updatedAccount,
         client,
         reconnectAttempts: 0,
         reconnecting: false
@@ -332,7 +357,85 @@ class AccountManager {
   }
 
   /**
+   * Join a channel using any available connected account
+   * Used by admin API when adding new channels
+   * Returns the join result with channel info
+   */
+  async joinChannelWithAnyAccount(inviteLink: string): Promise<{
+    success: boolean;
+    channelId: string;
+    channelInfo?: { id: string; title: string; username?: string; participantCount?: number };
+    error?: string;
+    accountUsed?: string;
+  }> {
+    // Find first connected account
+    const connectedAccounts = this.getAccountsStatus().filter(a => a.isConnected);
+
+    if (connectedAccounts.length === 0) {
+      return {
+        success: false,
+        channelId: '',
+        error: 'No connected Telegram accounts available'
+      };
+    }
+
+    const accountId = connectedAccounts[0].accountId;
+    const instance = this.clients.get(accountId);
+
+    if (!instance) {
+      return {
+        success: false,
+        channelId: '',
+        error: 'Account instance not found'
+      };
+    }
+
+    const { account, client } = instance;
+
+    try {
+      logger.info(`Joining channel via account ${account.accountName}`, {
+        accountId,
+        inviteLink
+      });
+
+      // Join channel using the client
+      const joinResult = await client.joinChannel(inviteLink);
+
+      if (joinResult.success && joinResult.channelId) {
+        // Update account_channels status
+        await accountRepo.updateAccountChannelStatus(accountId, joinResult.channelId, 'joined');
+
+        logger.info(`Channel joined successfully via ${account.accountName}`, {
+          accountId,
+          channelId: joinResult.channelId
+        });
+      }
+
+      return {
+        ...joinResult,
+        accountUsed: account.accountName
+      };
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+
+      logger.error(`Failed to join channel via ${account.accountName}`, {
+        accountId,
+        inviteLink,
+        error: errorMessage
+      });
+
+      return {
+        success: false,
+        channelId: '',
+        error: errorMessage,
+        accountUsed: account.accountName
+      };
+    }
+  }
+
+  /**
    * Join a channel for a specific account
+   * Includes smart duplicate detection for same phone number sessions
    */
   private async joinChannel(
     accountId: number,
@@ -347,11 +450,38 @@ class AccountManager {
     const { account, client } = instance;
 
     try {
-      // Check if already joined
+      // Check if this account already joined
       const status = await accountRepo.getAccountChannelStatus(accountId, channelId);
       if (status && status.joinStatus === 'joined') {
         logger.debug(`Account ${account.accountName} already joined channel ${channelId}`);
         return;
+      }
+
+      // Check if another session with same Telegram user ID already joined
+      // (Same Telegram user - no need to join again, Telegram recognizes the user)
+      if (account.telegramUserId) {
+        const allAccounts = await accountRepo.getAllActiveAccounts();
+        const sameUserAccounts = allAccounts.filter(
+          a => a.telegramUserId &&
+               a.telegramUserId === account.telegramUserId &&
+               a.id !== accountId
+        );
+
+        for (const sameUserAcc of sameUserAccounts) {
+          const sameUserStatus = await accountRepo.getAccountChannelStatus(sameUserAcc.id, channelId);
+          if (sameUserStatus && sameUserStatus.joinStatus === 'joined') {
+            // Same Telegram user already joined via another session - skip API call
+            logger.debug(`Skipping join - same Telegram user (${account.telegramUserId}) already joined via ${sameUserAcc.accountName}`, {
+              accountId,
+              channelId,
+              telegramUserId: account.telegramUserId,
+              joinedVia: sameUserAcc.accountName
+            });
+            // Mark this account as joined too (inherited from same user)
+            await accountRepo.updateAccountChannelStatus(accountId, channelId, 'joined');
+            return;
+          }
+        }
       }
 
       logger.info(`Joining channel ${channelId} for account ${account.accountName}`, {

@@ -136,6 +136,7 @@ export type TelegramAccount = {
   uuid: string;
   accountName: string;
   phoneNumber: string;
+  telegramUserId?: string;  // Telegram user ID (bigint as string) for same-user detection
   sessionString: string;
   apiId: number;
   apiHash: string;

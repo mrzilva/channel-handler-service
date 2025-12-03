@@ -113,6 +113,7 @@ class SessionAuthService {
   ): Promise<{
     success: boolean;
     sessionString?: string;
+    telegramUserId?: string;
     accountName?: string;
     phoneNumber?: string;
     apiId?: number;
@@ -191,6 +192,7 @@ class SessionAuthService {
       return {
         success: true,
         sessionString,
+        telegramUserId: me.id.toString(),
         accountName: pending.accountName,
         phoneNumber: pending.phoneNumber,
         apiId: pending.apiId,

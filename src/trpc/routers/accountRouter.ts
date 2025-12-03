@@ -218,6 +218,7 @@ export const accountRouter = router({
           accountId = await accountRepo.addAccount({
             accountName: authResult.accountName!,
             phoneNumber: authResult.phoneNumber!,
+            telegramUserId: authResult.telegramUserId,
             sessionString: authResult.sessionString,
             apiId: authResult.apiId!,
             apiHash: authResult.apiHash!,

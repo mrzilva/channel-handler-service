@@ -9,6 +9,7 @@ import { TRPCError } from '@trpc/server';
 import { dbGet, dbAll } from '../../database/init';
 import { channelStore } from '../../services/channelStore';
 import { mtprotoClient } from '../../mtproto/client';
+import { accountManager } from '../../mtproto/accountManager';
 import logger from '../../utils/logger';
 import { channelRepo } from '../../database/repositories/channelRepo';
 import { config } from '../../config/env';
@@ -39,17 +40,38 @@ export const adminRouter = router({
           });
         }
 
-        // Check if MTProto client is connected
-        if (!mtprotoClient.isConnected()) {
+        // Try AccountManager first (multi-account mode), then fall back to legacy client
+        let joinResult: {
+          success: boolean;
+          channelId: string;
+          channelInfo?: { id: string; title: string; username?: string; participantCount?: number };
+          error?: string;
+          accountUsed?: string;
+        };
+
+        // Check for connected accounts in AccountManager
+        const connectedAccounts = accountManager.getAccountsStatus().filter(a => a.isConnected);
+
+        if (connectedAccounts.length > 0) {
+          // Use AccountManager (multi-account mode)
+          logger.info('Joining channel via AccountManager', { inviteLink: input.inviteLink });
+          joinResult = await accountManager.joinChannelWithAnyAccount(input.inviteLink);
+        } else if (mtprotoClient.isConnected()) {
+          // Fall back to legacy single client
+          logger.info('Joining channel via legacy MTProto client', { inviteLink: input.inviteLink });
+          const legacyResult = await mtprotoClient.joinChannel(input.inviteLink);
+          joinResult = {
+            success: legacyResult.success,
+            channelId: legacyResult.channelId,
+            channelInfo: legacyResult.channelInfo,
+            error: legacyResult.error
+          };
+        } else {
           throw new TRPCError({
             code: 'PRECONDITION_FAILED',
-            message: 'MTProto client not connected. Please initialize the Telegram session first.'
+            message: 'No Telegram client connected. Please add an account or initialize a session first.'
           });
         }
-
-        // Join channel via MTProto
-        logger.info('Attempting to join channel', { inviteLink: input.inviteLink });
-        const joinResult = await mtprotoClient.joinChannel(input.inviteLink);
 
         if (!joinResult.success) {
           throw new TRPCError({
