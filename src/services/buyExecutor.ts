@@ -127,7 +127,8 @@ export async function executeBuy(
 
       logger.error(`Buy failed for token ${tokenAddress}`, {
         channelId,
-        error: buyResult.error
+        error: buyResult.error,
+        userId,
       });
 
       return {

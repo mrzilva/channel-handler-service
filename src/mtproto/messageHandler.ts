@@ -58,11 +58,12 @@ class MessageHandler {
         return;
       }
 
+      const tokenAddress = parseResult.address;
       this.stats.tokensDetected++;
 
       logger.info('Token detected in channel', {
         channelId,
-        tokenAddress: parseResult.address,
+        tokenAddress,
         method: parseResult.method,
         processedBy: accountName ? `${accountName} (${accountId})` : 'single-account-mode'
       });
@@ -72,30 +73,38 @@ class MessageHandler {
 
       // Get channel info for display name
       const channelInfo = channelStore.getChannel(channelId);
+      const channelDisplayName = channelInfo?.displayName;
 
-      // Process buy for each task
-      for (const task of tasks) {
-        if (!task.isActive) continue;
+      // Filter active tasks
+      const activeTasks = tasks.filter(task => task.isActive);
 
-        try {
-          await executeBuy(
+      // Process buys in parallel for all active tasks
+      const results = await Promise.allSettled(
+        activeTasks.map(task =>
+          executeBuy(
             task.userId,
             task.id.toString(),
             channelId,
-            channelInfo?.displayName,
-            parseResult.address,
+            channelDisplayName ?? undefined,
+            tokenAddress,
             task.settings
-          );
-        } catch (error) {
+          )
+        )
+      );
+
+      // Log any failures
+      results.forEach((result, index) => {
+        if (result.status === 'rejected') {
+          const task = activeTasks[index];
           logger.error('Buy execution failed for task', {
             taskId: task.id,
             userId: task.userId,
             channelId,
-            tokenAddress: parseResult.address,
-            error
+            tokenAddress,
+            error: result.reason
           });
         }
-      }
+      });
     } catch (error) {
       logger.error('Message processing failed', error);
     }

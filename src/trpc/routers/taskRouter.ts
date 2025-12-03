@@ -21,7 +21,7 @@ const taskSettingsSchema = z.object({
   priorityFee: z.number().min(0).default(0.001),
   antimevTip: z.number().min(0).optional(),
   useAntiMev: z.boolean().default(false),
-  antiDuplicate: z.boolean().default(true),
+  antiDuplicate: z.boolean().default(false),
   firstBuyOnly: z.boolean().default(false),
   maxBuysPerToken: z.number().min(0).max(99999999).default(0),
 });
@@ -47,7 +47,7 @@ export const taskRouter = router({
           priorityFee: input.settings.priorityFee || 0.001,
           antimevTip: input.settings.antimevTip || 0.001,
           useAntiMev: input.settings.useAntiMev ?? false,
-          antiDuplicate: input.settings.antiDuplicate ?? true,
+          antiDuplicate: input.settings.antiDuplicate ?? false,
           firstBuyOnly: input.settings.firstBuyOnly ?? false,
           maxBuysPerToken: input.settings.maxBuysPerToken || 0,
           maxMcap: input.settings.maxMcap,
@@ -222,6 +222,69 @@ export const taskRouter = router({
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "Failed to update task",
+        });
+      }
+    }),
+
+  /**
+   * Reset task settings to default values
+   */
+  resetToDefaults: protectedProcedure
+    .input(
+      z.object({
+        userId: z.string().min(1),
+        taskUuid: z.string().uuid(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      try {
+        // Verify ownership
+        const task = await taskRepo.getTaskByUuid(input.taskUuid);
+        if (!task || task.userId !== input.userId) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "You do not have access to this task",
+          });
+        }
+
+        // Default settings values
+        const defaultSettings: TaskSettings = {
+          autobuyAmount: 0.1,
+          slippage: 15,
+          priorityFee: 0.001,
+          antimevTip: 0.001,
+          useAntiMev: false,
+          antiDuplicate: false,
+          firstBuyOnly: false,
+          maxBuysPerToken: 0,
+          maxMcap: undefined,
+          minMcap: undefined,
+          maxLp: undefined,
+          minLp: undefined,
+        };
+
+        await taskRepo.updateTaskByUuid(input.taskUuid, {
+          settings: defaultSettings,
+        });
+
+        logger.info("Task settings reset to defaults", {
+          taskUuid: input.taskUuid,
+          userId: input.userId,
+        });
+
+        return {
+          success: true,
+          message: "Task settings reset to defaults",
+          settings: defaultSettings,
+        };
+      } catch (error) {
+        if (error instanceof TRPCError && error.code === "FORBIDDEN") {
+          throw error;
+        }
+        logger.error("Failed to reset task settings", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "Failed to reset task settings",
         });
       }
     }),
