@@ -88,7 +88,7 @@ export async function executeBuyMutation(
   slippage: number,
   priorityFee: number,
   antimevTip: number = 0
-): Promise<{ success: boolean; transactionId?: string; error?: string }> {
+): Promise<{ success: boolean; transactionId?: string; error?: string; errorCode?: string }> {
   try {
     const request: QuickBuyMutationMutationVariables["request"] = {
       tokenIn: NativeSOL,
@@ -123,9 +123,16 @@ export async function executeBuyMutation(
       };
     }
   } catch (error: any) {
+    // Extract error code from GraphQL error extensions
+    let errorCode: string | undefined;
+    if (error.graphQLErrors?.[0]?.extensions?.code) {
+      errorCode = error.graphQLErrors[0].extensions.code;
+    }
+
     return {
       success: false,
       error: error.message || "Failed to execute buy mutation",
+      errorCode,
     };
   }
 }

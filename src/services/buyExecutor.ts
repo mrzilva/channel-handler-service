@@ -138,8 +138,8 @@ export async function executeBuy(
         method: 'quickBuy'
       };
     } else {
-      // Extract error code and determine action
-      const errorCode = extractErrorCode(buyResult.error || '');
+      // Use errorCode from GraphQL response, fallback to extraction from message
+      const errorCode = buyResult.errorCode || extractErrorCode(buyResult.error || '');
       const actionConfig = ERROR_ACTIONS[errorCode];
 
       // Handle based on action config

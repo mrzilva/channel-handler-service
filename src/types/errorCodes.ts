@@ -47,7 +47,7 @@ export const ERROR_ACTIONS: Record<
   [BUY_ERROR_CODES.NOT_ENOUGH_SOL_BALANCE]: {
     action: 'disable_and_notify',
     notificationType: 'task_disabled',
-    message: 'Insufficient SOL balance. Task has been disabled.',
+    message: 'Insufficient SOL balance to execute buy order.',
   },
   // UNAUTHENTICATED and WALLET_NOT_FOUND are handled internally by GraphQL error handler
   // (auto token refresh + retry) - no Redis notification needed
