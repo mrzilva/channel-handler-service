@@ -1,0 +1,34 @@
+1. if addchannel telegram link is with confirm to join (not instant), returns error
+
+2|channel-handler-service  | 2025-12-03 15:04:50 [info]: Joining channel via account R3kted2 {
+2|channel-handler-service  |   "service": "channel-handler",
+2|channel-handler-service  |   "accountId": 1,
+2|channel-handler-service  |   "inviteLink": "https://t.me/+6N4z37LCQFo4MDEx"
+2|channel-handler-service  | }
+2|channel-handler-service  | 2025-12-03 15:04:51 [error]: Failed to join channel {
+2|channel-handler-service  |   "service": "channel-handler",
+2|channel-handler-service  |   "inviteLink": "https://t.me/+6N4z37LCQFo4MDEx",
+2|channel-handler-service  |   "error": "400: INVITE_REQUEST_SENT (caused by messages.ImportChatInvite)"
+2|channel-handler-service  | }
+2|channel-handler-service  | 2025-12-03 15:04:51 [error]: Failed to add channel Failed to join channel: 400: INVITE_REQUEST_SENT (caused by messages.ImportChatInvite) {
+2|channel-handler-service  |   "service": "channel-handler",
+2|channel-handler-service  |   "code": "INTERNAL_SERVER_ERROR",
+2|channel-handler-service  |   "name": "TRPCError",
+2|channel-handler-service  |   "stack": "TRPCError: Failed to join channel: 400: INVITE_REQUEST_SENT (caused by messages.ImportChatInvite)\n    at /home/rekas/7Figures/TelegramBot-MAIN/channel-handler-service/src/trpc/routers/adminRouter.ts:77:17\n    at processTicksAndRejections (node:internal/process/task_queues:105:5)\n    at resolveMiddleware (/home/rekas/7Figures/TelegramBot-MAIN/channel-handler-service/node_modules/.pnpm/@trpc+server@11.7.1_typescript@5.9.3/node_modules/@trpc/server/dist/initTRPC-D-fJXPDf.cjs:221:17)\n    at callRecursive (/home/rekas/7Figures/TelegramBot-MAIN/channel-handler-service/node_modules/.pnpm/@trpc+server@11.7.1_typescript@5.9.3/node_modules/@trpc/server/dist/initTRPC-D-fJXPDf.cjs:256:18)\n    at callRecursive (/home/rekas/7Figures/TelegramBot-MAIN/channel-handler-service/node_modules/.pnpm/@trpc+server@11.7.1_typescript@5.9.3/node_modules/@trpc/server/dist/initTRPC-D-fJXPDf.cjs:256:18)\n    at callRecursive (/home/rekas/7Figures/TelegramBot-MAIN/channel-handler-service/node_modules/.pnpm/@trpc+server@11.7.1_typescript@5.9.3/node_modules/@trpc/server/dist/initTRPC-D-fJXPDf.cjs:256:18)\n    at procedure (/home/rekas/7Figures/TelegramBot-MAIN/channel-handler-service/node_modules/.pnpm/@trpc+server@11.7.1_typescript@5.9.3/node_modules/@trpc/server/dist/initTRPC-D-fJXPDf.cjs:281:18)\n    at /home/rekas/7Figures/TelegramBot-MAIN/channel-handler-service/node_modules/.pnpm/@trpc+server@11.7.1_typescript@5.9.3/node_modules/@trpc/server/dist/resolveResponse-OV7qVwiT.cjs:1948:18\n    at Object.resolveResponse (/home/rekas/7Figures/TelegramBot-MAIN/channel-handler-service/node_modules/.pnpm/@trpc+server@11.7.1_typescript@5.9.3/node_modules/@trpc/server/dist/resolveResponse-OV7qVwiT.cjs:1973:28)\n    at /home/rekas/7Figures/TelegramBot-MAIN/channel-handler-service/node_modules/.pnpm/@trpc+server@11.7.1_typescript@5.9.3/node_modules/@trpc/server/dist/node-http-D37fGQh1.cjs:201:22"
+2|channel-handler-service  | }
+2|channel-handler-service  | 2025-12-03 15:04:51 [error]: tRPC error {
+2|channel-handler-service  |   "service": "channel-handler",
+2|channel-handler-service  |   "path": "admin.addChannel",
+2|channel-handler-service  |   "input": {
+2|channel-handler-service  |     "userId": "165313095",
+2|channel-handler-service  |     "inviteLink": "https://t.me/+6N4z37LCQFo4MDEx",
+2|channel-handler-service  |     "displayName": "Mr. Frog's Official Channel",
+2|channel-handler-service  |     "promoted": false
+2|channel-handler-service  |   },
+2|channel-handler-service  |   "error": "Failed to add channel"
+2|channel-handler-service  | }
+2|channel-handler-service  | 2025-12-03 15:04:51 [error]: Failed to add channel {
+2|channel-handler-service  |   "service": "channel-handler",
+2|channel-handler-service  |   "code": "INTERNAL_SERVER_ERROR",
+2|channel-handler-service  |   "path": "admin.addChannel"
+2|channel-handler-service  | }

@@ -7,6 +7,8 @@ import { executeBuyMutation } from '../graphql/buy';
 import * as executionRepo from '../database/repositories/executionRepo';
 import * as blacklistRepo from '../database/repositories/blacklistRepo';
 import { TaskSettings } from '../types/interfaces';
+import { ERROR_ACTIONS, BUY_ERROR_CODES } from '../types/errorCodes';
+import { disableTaskAndNotify, notifyUser } from './notificationService';
 import logger from '../utils/logger';
 
 type ExecuteBuyResult = {
@@ -17,12 +19,26 @@ type ExecuteBuyResult = {
 };
 
 /**
+ * Extract error code from error message
+ */
+function extractErrorCode(errorMessage: string): string {
+  for (const code of Object.values(BUY_ERROR_CODES)) {
+    if (errorMessage.includes(code)) {
+      return code;
+    }
+  }
+  return BUY_ERROR_CODES.INTERNAL_SERVER_ERROR;
+}
+
+/**
  * Execute a buy order for a task
  * Validates conditions and records execution
  */
 export async function executeBuy(
   userId: string,
   taskId: string,
+  taskUuid: string,
+  taskName: string,
   channelId: string,
   channelName: string | undefined,
   tokenAddress: string,
@@ -122,12 +138,47 @@ export async function executeBuy(
         method: 'quickBuy'
       };
     } else {
+      // Extract error code and determine action
+      const errorCode = extractErrorCode(buyResult.error || '');
+      const actionConfig = ERROR_ACTIONS[errorCode];
+
+      // Handle based on action config
+      if (actionConfig?.action === 'disable_and_notify') {
+        await disableTaskAndNotify(
+          {
+            userId,
+            taskId: Number(taskId),
+            taskUuid,
+            taskName,
+            metadata: { tokenAddress, channelName },
+          },
+          errorCode,
+          actionConfig.message
+        );
+      } else if (actionConfig?.action === 'notify_only') {
+        await notifyUser(
+          {
+            userId,
+            taskId: Number(taskId),
+            taskUuid,
+            taskName,
+            metadata: { tokenAddress, channelName },
+          },
+          actionConfig.notificationType!,
+          errorCode,
+          actionConfig.message
+        );
+      }
+      // else: log_only - just log (done below)
+
       // Update execution as failed
       await executionRepo.updateExecutionStatus(executionId, userId, 'failed', undefined, buyResult.error);
 
       logger.error(`Buy failed for token ${tokenAddress}`, {
         channelId,
         error: buyResult.error,
+        errorCode,
+        actionTaken: actionConfig?.action || 'log_only',
         userId,
       });
 

@@ -84,6 +84,8 @@ class MessageHandler {
           executeBuy(
             task.userId,
             task.id.toString(),
+            task.uuid,
+            task.taskName,
             channelId,
             channelDisplayName ?? undefined,
             tokenAddress,

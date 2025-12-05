@@ -35,6 +35,10 @@ interface EnvConfig {
 
   // Admin users (optional - comma-separated list of admin user IDs)
   adminUserIds?: string[];
+
+  // Redis (optional - notifications disabled if not set)
+  redisUrl?: string;
+  redisNotificationChannel: string;
 }
 
 /**
@@ -130,7 +134,11 @@ function loadConfig(): EnvConfig {
     // Admin users - parse comma-separated list
     adminUserIds: process.env.ADMIN_USER_IDS ?
       process.env.ADMIN_USER_IDS.split(',').map(id => id.trim()) :
-      undefined
+      undefined,
+
+    // Redis - optional, notifications disabled if not set
+    redisUrl: process.env.REDIS_URL,
+    redisNotificationChannel: process.env.REDIS_NOTIFICATION_CHANNEL || 'notifications:user'
   };
 }
 

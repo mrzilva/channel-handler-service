@@ -18,6 +18,7 @@ import { messageHandler } from './mtproto/messageHandler';
 import { sessionManager } from './mtproto/sessionManager';
 import { generateSystemSignature } from './graphql/graphql-client';
 import * as accountRepo from './database/repositories/accountRepo';
+import { redisService } from './services/redisService';
 
 // Create Express app
 const app = express();
@@ -81,6 +82,9 @@ async function startServer() {
     // Load channels to memory
     await channelStore.loadFromDatabase();
     logger.info(`Loaded ${channelStore.size()} channels to monitor`);
+
+    // Initialize Redis for notifications
+    await redisService.connect();
 
     // Initialize multi-account system
     try {
@@ -175,7 +179,15 @@ async function startServer() {
           logger.error('Error disconnecting Telegram clients', err);
         }
 
-        // 3. Close database connection
+        // 3. Disconnect Redis
+        try {
+          await redisService.disconnect();
+          logger.info('Redis disconnected');
+        } catch (err) {
+          logger.error('Error disconnecting Redis', err);
+        }
+
+        // 4. Close database connection
         try {
           await closeDatabase();
           logger.info('Database connection closed');
