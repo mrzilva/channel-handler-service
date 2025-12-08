@@ -12,6 +12,7 @@ import {
 } from "../types/graphql";
 import ErrorHandler from "./utils/errorHandler";
 import { measureAsyncPerformance } from "../utils/performance";
+import logger from "../utils/logger";
 
 export const NativeSOL = "11111111111111111111111111111111";
 
@@ -58,7 +59,7 @@ export async function buy(
   request: QuickBuyMutationMutationVariables["request"]
 ) {
   return measureAsyncPerformance(
-    'buy',
+    "buy",
     async () => {
       const operation = async () => {
         // Get authentication info
@@ -95,7 +96,12 @@ export async function executeBuyMutation(
   slippage: number,
   priorityFee: number,
   antimevTip: number = 0
-): Promise<{ success: boolean; transactionId?: string; error?: string; errorCode?: string }> {
+): Promise<{
+  success: boolean;
+  transactionId?: string;
+  error?: string;
+  errorCode?: string;
+}> {
   try {
     const request: QuickBuyMutationMutationVariables["request"] = {
       tokenIn: NativeSOL,
@@ -107,10 +113,11 @@ export async function executeBuyMutation(
         slippage: slippage,
         tip: priorityFee > 0 ? priorityFee : undefined,
         mevTip: antimevTip > 0 ? antimevTip : undefined,
+        useAntiMev: antimevTip > 0,
         // bypassDublicateGuard: byPassBuyGuard,
       },
     };
-
+    logger.info(`Executing buy mutation for user=${userId}`, request);
     const result = await buy(userId, request);
 
     if (result && result.sign) {
