@@ -194,7 +194,7 @@ class AccountManager {
         return;
       }
       logger.info("Processing message", {
-        messageId,
+        message,
         channelId,
         accountId,
         accountName,
