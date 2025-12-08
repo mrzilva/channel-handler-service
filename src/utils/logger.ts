@@ -26,7 +26,9 @@ const consoleFormat = winston.format.combine(
   winston.format.colorize(),
   winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss.SSS' }),
   winston.format.printf(({ timestamp, level, message, ...meta }) => {
-    return `${timestamp} [${level}]: ${message} ${
+    // Handle case where message is an object
+    const msgStr = typeof message === 'object' ? JSON.stringify(message) : message;
+    return `${timestamp} [${level}]: ${msgStr} ${
       Object.keys(meta).length ? JSON.stringify(meta, null, 2) : ''
     }`;
   })
