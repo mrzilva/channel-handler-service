@@ -2461,3 +2461,11 @@ export type QuickBuyMutationMutationVariables = Exact<{
 
 
 export type QuickBuyMutationMutation = { __typename?: 'Mutation', quickBuy: { __typename?: 'Transaction', id: any, sign: string, status: { __typename?: 'TxStatus', confirmed: boolean, error?: string | null }, baseToken: { __typename?: 'Token', mint: string, name: string, symbol: string, decimals: number }, quoteToken: { __typename?: 'Token', mint: string, name: string, symbol: string }, porfolioDelta?: { __typename?: 'PortfolioTransactionDelta', profit: number, baseHoldingAmount: number, quoteHoldingAmount: number } | null } };
+
+export type TokenQueryVariables = Exact<{
+  tokenIn: Scalars['String']['input'];
+  tokenOut: Scalars['String']['input'];
+}>;
+
+
+export type TokenQuery = { __typename?: 'Query', lpPair: { __typename?: 'LpPair', quoteToken: { __typename?: 'Token', id: string, mint: string, name: string, symbol: string } } };

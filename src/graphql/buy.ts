@@ -11,6 +11,7 @@ import {
   QuickBuyMutationMutationVariables,
 } from "../types/graphql";
 import ErrorHandler from "./utils/errorHandler";
+import { measureAsyncPerformance } from "../utils/performance";
 
 export const NativeSOL = "11111111111111111111111111111111";
 
@@ -56,24 +57,30 @@ export async function buy(
   userId: number,
   request: QuickBuyMutationMutationVariables["request"]
 ) {
-  const operation = async () => {
-    // Get authentication info
-    const { accessToken } = await getLoginInfo(userId);
+  return measureAsyncPerformance(
+    'buy',
+    async () => {
+      const operation = async () => {
+        // Get authentication info
+        const { accessToken } = await getLoginInfo(userId);
 
-    // Execute the mutation with auth token
-    const result = await client({ accessToken, userId }).mutate<
-      QuickBuyMutationMutation,
-      QuickBuyMutationMutationVariables
-    >({
-      mutation: quickBuyMutation,
-      variables: { request },
-    });
+        // Execute the mutation with auth token
+        const result = await client({ accessToken, userId }).mutate<
+          QuickBuyMutationMutation,
+          QuickBuyMutationMutationVariables
+        >({
+          mutation: quickBuyMutation,
+          variables: { request },
+        });
 
-    return result.data?.quickBuy;
-  };
+        return result.data?.quickBuy;
+      };
 
-  // Execute with error handling (auth refresh on 401)
-  return errorHandler.withErrorHandling(userId, operation);
+      // Execute with error handling (auth refresh on 401)
+      return errorHandler.withErrorHandling(userId, operation);
+    },
+    `userId=${userId}, token=${request.tokenOut}`
+  );
 }
 
 /**

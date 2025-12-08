@@ -4,6 +4,7 @@
  */
 
 import { executeBuyMutation } from '../graphql/buy';
+import { getToken } from '../graphql/token';
 import * as executionRepo from '../database/repositories/executionRepo';
 import * as blacklistRepo from '../database/repositories/blacklistRepo';
 import { TaskSettings } from '../types/interfaces';
@@ -45,11 +46,38 @@ export async function executeBuy(
   settings: TaskSettings
 ): Promise<ExecuteBuyResult> {
   try {
-    // Check firstBuyOnly - skip if any execution attempt exists
+    // Resolve token mint if duplicate detection is needed
+    // This prevents buying the same token twice when channel posts both token address and pair address
+    const needsMintResolution = settings.firstBuyOnly || settings.maxBuysPerToken > 0;
+    let resolvedMint = tokenAddress;
+
+    if (needsMintResolution) {
+      try {
+        const tokenData = await getToken(Number(userId), tokenAddress);
+        if (tokenData?.mint) {
+          resolvedMint = tokenData.mint;
+          if (resolvedMint !== tokenAddress) {
+            logger.debug('Resolved token mint', {
+              original: tokenAddress,
+              resolved: resolvedMint,
+              userId,
+            });
+          }
+        }
+      } catch (err) {
+        // If token lookup fails, continue with original address
+        logger.warn('Failed to resolve token mint, using original', {
+          tokenAddress,
+          error: err instanceof Error ? err.message : 'Unknown error',
+        });
+      }
+    }
+
+    // Check firstBuyOnly - skip if any execution attempt exists (using resolved mint)
     if (settings.firstBuyOnly) {
-      const hasAnyExecution = await executionRepo.checkAnyExecution(userId, tokenAddress);
+      const hasAnyExecution = await executionRepo.checkAnyExecution(userId, resolvedMint);
       if (hasAnyExecution) {
-        logger.info(`Token ${tokenAddress} already attempted for user ${userId} (firstBuyOnly enabled)`);
+        logger.info(`Token ${resolvedMint} already attempted for user ${userId} (firstBuyOnly enabled)`);
         return {
           success: false,
           error: 'Token already attempted (firstBuyOnly enabled)'
@@ -57,23 +85,11 @@ export async function executeBuy(
       }
     }
 
-    // Check duplicate if anti-duplicate is enabled (only successful buys)
-    /*if (settings.antiDuplicate && !settings.firstBuyOnly) {
-      const isDuplicate = await executionRepo.checkDuplicateBuy(userId, tokenAddress);
-      if (isDuplicate) {
-        logger.info(`Token ${tokenAddress} already bought for user ${userId}`);
-        return {
-          success: false,
-          error: 'Token already purchased by this user'
-        };
-      }
-    }*/
-
-    // Check max buys per token limit (0 means unlimited)
+    // Check max buys per token limit (0 means unlimited) - using resolved mint
     if (settings.maxBuysPerToken > 0) {
-      const buyCount = await executionRepo.countSuccessfulBuys(userId, tokenAddress);
+      const buyCount = await executionRepo.countSuccessfulBuys(userId, resolvedMint);
       if (buyCount >= settings.maxBuysPerToken) {
-        logger.info(`Token ${tokenAddress} reached max buy limit for user ${userId}`, {
+        logger.info(`Token ${resolvedMint} reached max buy limit for user ${userId}`, {
           buyCount,
           limit: settings.maxBuysPerToken
         });
@@ -95,13 +111,13 @@ export async function executeBuy(
       };
     }
 
-    // Record attempt
+    // Record attempt (use resolved mint for consistent duplicate detection)
     const executionId = await executionRepo.recordExecution({
       taskId: Number(taskId),
       userId,
       channelId,
       channelName,
-      tokenAddress,
+      tokenAddress: resolvedMint,
       amount: settings.autobuyAmount || 0.1,
       status: 'pending'
     });
