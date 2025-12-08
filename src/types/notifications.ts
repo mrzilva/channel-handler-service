@@ -3,7 +3,7 @@
  * Defines types for Redis pub/sub notifications
  */
 
-export type NotificationType = 'task_disabled';
+export type NotificationType = 'task_disabled' | 'buy_skipped';
 
 export type UserNotification = {
   userId: string; // Telegram user ID (e.g., "6319903274")
