@@ -28,7 +28,7 @@ export const measureAsyncPerformance = async <T>(
       formattedTime = `${(duration / 1000).toFixed(3)}s`;
     }
 
-    logger.debug(`${functionName} completed in ${formattedTime}`, { additionalInfo });
+    logger.info(`${functionName} completed in ${formattedTime}`, { additionalInfo });
     return result;
   } catch (error) {
     const endTime = performance.now();
