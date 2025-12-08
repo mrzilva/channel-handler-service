@@ -113,7 +113,7 @@ export async function executeBuyMutation(
         slippage: slippage,
         tip: priorityFee > 0 ? priorityFee : undefined,
         mevTip: antimevTip > 0 ? antimevTip : undefined,
-        useAntiMev: antimevTip > 0,
+        useAntiMev: antimevTip > 0 ? true : false,
         // bypassDublicateGuard: byPassBuyGuard,
       },
     };
