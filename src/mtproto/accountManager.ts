@@ -4,13 +4,13 @@
  * Handles channel synchronization, reconnection, and message routing
  */
 
-import { MTProtoClient } from './client';
-import { Api } from 'telegram';
-import * as accountRepo from '../database/repositories/accountRepo';
-import { channelStore } from '../services/channelStore';
-import { messageDeduplicator } from '../services/messageDeduplicator';
-import { TelegramAccount } from '../types/interfaces';
-import logger from '../utils/logger';
+import { MTProtoClient } from "./client";
+import { Api } from "telegram";
+import * as accountRepo from "../database/repositories/accountRepo";
+import { channelStore } from "../services/channelStore";
+import { messageDeduplicator } from "../services/messageDeduplicator";
+import { TelegramAccount } from "../types/interfaces";
+import logger from "../utils/logger";
 
 type ClientInstance = {
   account: TelegramAccount;
@@ -21,7 +21,11 @@ type ClientInstance = {
 
 class AccountManager {
   private clients: Map<number, ClientInstance> = new Map();
-  private messageHandler?: (message: Api.Message, accountId: number, accountName: string) => Promise<void>;
+  private messageHandler?: (
+    message: Api.Message,
+    accountId: number,
+    accountName: string
+  ) => Promise<void>;
   private maxReconnectAttempts = 10;
   private baseReconnectDelay = 5000; // 5 seconds
 
@@ -31,18 +35,18 @@ class AccountManager {
    */
   async initialize(): Promise<void> {
     try {
-      logger.info('Initializing account manager...');
+      logger.info("Initializing account manager...");
 
       // Load all active accounts from database
       const accounts = await accountRepo.getAllActiveAccounts();
 
       if (accounts.length === 0) {
-        logger.warn('No active Telegram accounts found in database');
+        logger.warn("No active Telegram accounts found in database");
         return;
       }
 
       logger.info(`Found ${accounts.length} active accounts`, {
-        accounts: accounts.map(a => ({ id: a.id, name: a.accountName }))
+        accounts: accounts.map((a) => ({ id: a.id, name: a.accountName })),
       });
 
       // Initialize each account
@@ -53,12 +57,14 @@ class AccountManager {
       // Sync channels for all accounts
       await this.syncChannelsForAllAccounts();
 
-      logger.info('Account manager initialization complete', {
+      logger.info("Account manager initialization complete", {
         totalAccounts: this.clients.size,
-        connectedAccounts: Array.from(this.clients.values()).filter(c => c.client.isConnected()).length
+        connectedAccounts: Array.from(this.clients.values()).filter((c) =>
+          c.client.isConnected()
+        ).length,
       });
     } catch (error) {
-      logger.error('Failed to initialize account manager', { error });
+      logger.error("Failed to initialize account manager", { error });
       throw error;
     }
   }
@@ -68,7 +74,9 @@ class AccountManager {
    */
   private async initializeAccount(account: TelegramAccount): Promise<void> {
     try {
-      logger.info(`Initializing account ${account.accountName}`, { accountId: account.id });
+      logger.info(`Initializing account ${account.accountName}`, {
+        accountId: account.id,
+      });
 
       // Create MTProto client instance
       const client = new MTProtoClient();
@@ -90,7 +98,7 @@ class AccountManager {
       await client.initialize({
         apiId: account.apiId,
         apiHash: account.apiHash,
-        session: account.sessionString
+        session: account.sessionString,
       });
 
       // If account doesn't have telegramUserId, fetch it from Telegram
@@ -104,16 +112,22 @@ class AccountManager {
             const telegramUserId = me.id.toString();
             await accountRepo.updateTelegramUserId(account.id, telegramUserId);
             updatedAccount = { ...account, telegramUserId };
-            logger.info(`Populated telegramUserId for existing account ${account.accountName}`, {
-              accountId: account.id,
-              telegramUserId
-            });
+            logger.info(
+              `Populated telegramUserId for existing account ${account.accountName}`,
+              {
+                accountId: account.id,
+                telegramUserId,
+              }
+            );
           }
         } catch (error) {
-          logger.warn(`Failed to fetch telegramUserId for account ${account.accountName}`, {
-            accountId: account.id,
-            error
-          });
+          logger.warn(
+            `Failed to fetch telegramUserId for account ${account.accountName}`,
+            {
+              accountId: account.id,
+              error,
+            }
+          );
           // Continue anyway - account can still work without this
         }
       }
@@ -123,24 +137,26 @@ class AccountManager {
         account: updatedAccount,
         client,
         reconnectAttempts: 0,
-        reconnecting: false
+        reconnecting: false,
       });
 
       // Update connection status in database
       await accountRepo.updateConnectionStatus(account.id, true);
 
-      logger.info(`Account ${account.accountName} connected successfully`, { accountId: account.id });
+      logger.info(`Account ${account.accountName} connected successfully`, {
+        accountId: account.id,
+      });
     } catch (error) {
       logger.error(`Failed to initialize account ${account.accountName}`, {
         accountId: account.id,
-        error
+        error,
       });
 
       // Update connection status in database
       await accountRepo.updateConnectionStatus(
         account.id,
         false,
-        error instanceof Error ? error.message : 'Unknown error'
+        error instanceof Error ? error.message : "Unknown error"
       );
 
       throw error;
@@ -177,7 +193,12 @@ class AccountManager {
         // Another account already claimed this message
         return;
       }
-
+      logger.info("Processing message", {
+        messageId,
+        channelId,
+        accountId,
+        accountName,
+      });
       // Increment messages processed counter
       await accountRepo.incrementMessagesProcessed(accountId);
 
@@ -186,10 +207,10 @@ class AccountManager {
         await this.messageHandler(message, accountId, accountName);
       }
     } catch (error) {
-      logger.error('Error handling message in account manager', {
+      logger.error("Error handling message in account manager", {
         accountId,
         accountName,
-        error
+        error,
       });
     }
   }
@@ -215,24 +236,33 @@ class AccountManager {
 
     logger.warn(`Account ${account.accountName} disconnected`, {
       accountId,
-      reconnectAttempts
+      reconnectAttempts,
     });
 
     // Update database status
-    await accountRepo.updateConnectionStatus(accountId, false, 'Connection lost');
+    await accountRepo.updateConnectionStatus(
+      accountId,
+      false,
+      "Connection lost"
+    );
 
     // Don't start multiple reconnection attempts
     if (reconnecting) {
-      logger.debug(`Account ${account.accountName} already reconnecting`, { accountId });
+      logger.debug(`Account ${account.accountName} already reconnecting`, {
+        accountId,
+      });
       return;
     }
 
     // Check if we should attempt reconnection
     if (reconnectAttempts >= this.maxReconnectAttempts) {
-      logger.error(`Account ${account.accountName} exceeded max reconnect attempts`, {
-        accountId,
-        maxAttempts: this.maxReconnectAttempts
-      });
+      logger.error(
+        `Account ${account.accountName} exceeded max reconnect attempts`,
+        {
+          accountId,
+          maxAttempts: this.maxReconnectAttempts,
+        }
+      );
       return;
     }
 
@@ -245,18 +275,18 @@ class AccountManager {
     logger.info(`Reconnecting account ${account.accountName} in ${delay}ms`, {
       accountId,
       attempt: reconnectAttempts + 1,
-      maxAttempts: this.maxReconnectAttempts
+      maxAttempts: this.maxReconnectAttempts,
     });
 
     // Wait before reconnecting
-    await new Promise(resolve => setTimeout(resolve, delay));
+    await new Promise((resolve) => setTimeout(resolve, delay));
 
     try {
       // Attempt to reconnect (re-initialize with existing config)
       await instance.client.initialize({
         apiId: account.apiId,
         apiHash: account.apiHash,
-        session: account.sessionString
+        session: account.sessionString,
       });
 
       // Reset reconnect counter on success
@@ -266,7 +296,9 @@ class AccountManager {
       // Update database status
       await accountRepo.updateConnectionStatus(accountId, true);
 
-      logger.info(`Account ${account.accountName} reconnected successfully`, { accountId });
+      logger.info(`Account ${account.accountName} reconnected successfully`, {
+        accountId,
+      });
 
       // Re-sync channels after reconnection
       await this.syncChannelsForAccount(accountId);
@@ -276,14 +308,14 @@ class AccountManager {
       logger.error(`Failed to reconnect account ${account.accountName}`, {
         accountId,
         attempt: reconnectAttempts + 1,
-        error
+        error,
       });
 
       // Update database with error
       await accountRepo.updateConnectionStatus(
         accountId,
         false,
-        error instanceof Error ? error.message : 'Reconnection failed'
+        error instanceof Error ? error.message : "Reconnection failed"
       );
 
       // Trigger another reconnect attempt
@@ -295,14 +327,14 @@ class AccountManager {
    * Sync channels for all accounts
    */
   private async syncChannelsForAllAccounts(): Promise<void> {
-    logger.info('Syncing channels for all accounts...');
+    logger.info("Syncing channels for all accounts...");
 
-    const promises = Array.from(this.clients.keys()).map(accountId =>
+    const promises = Array.from(this.clients.keys()).map((accountId) =>
       this.syncChannelsForAccount(accountId)
     );
 
     await Promise.allSettled(promises);
-    logger.info('Channel sync complete for all accounts');
+    logger.info("Channel sync complete for all accounts");
   }
 
   /**
@@ -312,7 +344,7 @@ class AccountManager {
   async syncChannelsForAccount(accountId: number): Promise<void> {
     const instance = this.clients.get(accountId);
     if (!instance) {
-      logger.error('Cannot sync channels: account not found', { accountId });
+      logger.error("Cannot sync channels: account not found", { accountId });
       return;
     }
 
@@ -327,32 +359,45 @@ class AccountManager {
         return;
       }
 
-      logger.info(`Syncing ${channels.length} channels for account ${account.accountName}`, {
-        accountId
-      });
+      logger.info(
+        `Syncing ${channels.length} channels for account ${account.accountName}`,
+        {
+          accountId,
+        }
+      );
 
       // Join each channel
       for (const channel of channels) {
         try {
-          await this.joinChannel(accountId, channel.channelId, channel.inviteLink);
-        } catch (error) {
-          logger.error(`Failed to join channel ${channel.channelId} for account ${account.accountName}`, {
+          await this.joinChannel(
             accountId,
-            channelId: channel.channelId,
-            error
-          });
+            channel.channelId,
+            channel.inviteLink
+          );
+        } catch (error) {
+          logger.error(
+            `Failed to join channel ${channel.channelId} for account ${account.accountName}`,
+            {
+              accountId,
+              channelId: channel.channelId,
+              error,
+            }
+          );
         }
       }
 
       logger.info(`Channel sync complete for account ${account.accountName}`, {
         accountId,
-        totalChannels: channels.length
+        totalChannels: channels.length,
       });
     } catch (error) {
-      logger.error(`Failed to sync channels for account ${account.accountName}`, {
-        accountId,
-        error
-      });
+      logger.error(
+        `Failed to sync channels for account ${account.accountName}`,
+        {
+          accountId,
+          error,
+        }
+      );
     }
   }
 
@@ -364,18 +409,25 @@ class AccountManager {
   async joinChannelWithAnyAccount(inviteLink: string): Promise<{
     success: boolean;
     channelId: string;
-    channelInfo?: { id: string; title: string; username?: string; participantCount?: number };
+    channelInfo?: {
+      id: string;
+      title: string;
+      username?: string;
+      participantCount?: number;
+    };
     error?: string;
     accountUsed?: string;
   }> {
     // Find first connected account
-    const connectedAccounts = this.getAccountsStatus().filter(a => a.isConnected);
+    const connectedAccounts = this.getAccountsStatus().filter(
+      (a) => a.isConnected
+    );
 
     if (connectedAccounts.length === 0) {
       return {
         success: false,
-        channelId: '',
-        error: 'No connected Telegram accounts available'
+        channelId: "",
+        error: "No connected Telegram accounts available",
       };
     }
 
@@ -385,8 +437,8 @@ class AccountManager {
     if (!instance) {
       return {
         success: false,
-        channelId: '',
-        error: 'Account instance not found'
+        channelId: "",
+        error: "Account instance not found",
       };
     }
 
@@ -395,7 +447,7 @@ class AccountManager {
     try {
       logger.info(`Joining channel via account ${account.accountName}`, {
         accountId,
-        inviteLink
+        inviteLink,
       });
 
       // Join channel using the client
@@ -403,32 +455,37 @@ class AccountManager {
 
       if (joinResult.success && joinResult.channelId) {
         // Update account_channels status
-        await accountRepo.updateAccountChannelStatus(accountId, joinResult.channelId, 'joined');
+        await accountRepo.updateAccountChannelStatus(
+          accountId,
+          joinResult.channelId,
+          "joined"
+        );
 
         logger.info(`Channel joined successfully via ${account.accountName}`, {
           accountId,
-          channelId: joinResult.channelId
+          channelId: joinResult.channelId,
         });
       }
 
       return {
         ...joinResult,
-        accountUsed: account.accountName
+        accountUsed: account.accountName,
       };
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      const errorMessage =
+        error instanceof Error ? error.message : "Unknown error";
 
       logger.error(`Failed to join channel via ${account.accountName}`, {
         accountId,
         inviteLink,
-        error: errorMessage
+        error: errorMessage,
       });
 
       return {
         success: false,
-        channelId: '',
+        channelId: "",
         error: errorMessage,
-        accountUsed: account.accountName
+        accountUsed: account.accountName,
       };
     }
   }
@@ -444,16 +501,21 @@ class AccountManager {
   ): Promise<void> {
     const instance = this.clients.get(accountId);
     if (!instance) {
-      throw new Error('Account not found');
+      throw new Error("Account not found");
     }
 
     const { account, client } = instance;
 
     try {
       // Check if this account already joined
-      const status = await accountRepo.getAccountChannelStatus(accountId, channelId);
-      if (status && status.joinStatus === 'joined') {
-        logger.debug(`Account ${account.accountName} already joined channel ${channelId}`);
+      const status = await accountRepo.getAccountChannelStatus(
+        accountId,
+        channelId
+      );
+      if (status && status.joinStatus === "joined") {
+        logger.debug(
+          `Account ${account.accountName} already joined channel ${channelId}`
+        );
         return;
       }
 
@@ -462,57 +524,82 @@ class AccountManager {
       if (account.telegramUserId) {
         const allAccounts = await accountRepo.getAllActiveAccounts();
         const sameUserAccounts = allAccounts.filter(
-          a => a.telegramUserId &&
-               a.telegramUserId === account.telegramUserId &&
-               a.id !== accountId
+          (a) =>
+            a.telegramUserId &&
+            a.telegramUserId === account.telegramUserId &&
+            a.id !== accountId
         );
 
         for (const sameUserAcc of sameUserAccounts) {
-          const sameUserStatus = await accountRepo.getAccountChannelStatus(sameUserAcc.id, channelId);
-          if (sameUserStatus && sameUserStatus.joinStatus === 'joined') {
+          const sameUserStatus = await accountRepo.getAccountChannelStatus(
+            sameUserAcc.id,
+            channelId
+          );
+          if (sameUserStatus && sameUserStatus.joinStatus === "joined") {
             // Same Telegram user already joined via another session - skip API call
-            logger.debug(`Skipping join - same Telegram user (${account.telegramUserId}) already joined via ${sameUserAcc.accountName}`, {
+            logger.debug(
+              `Skipping join - same Telegram user (${account.telegramUserId}) already joined via ${sameUserAcc.accountName}`,
+              {
+                accountId,
+                channelId,
+                telegramUserId: account.telegramUserId,
+                joinedVia: sameUserAcc.accountName,
+              }
+            );
+            // Mark this account as joined too (inherited from same user)
+            await accountRepo.updateAccountChannelStatus(
               accountId,
               channelId,
-              telegramUserId: account.telegramUserId,
-              joinedVia: sameUserAcc.accountName
-            });
-            // Mark this account as joined too (inherited from same user)
-            await accountRepo.updateAccountChannelStatus(accountId, channelId, 'joined');
+              "joined"
+            );
             return;
           }
         }
       }
 
-      logger.info(`Joining channel ${channelId} for account ${account.accountName}`, {
-        accountId,
-        channelId
-      });
+      logger.info(
+        `Joining channel ${channelId} for account ${account.accountName}`,
+        {
+          accountId,
+          channelId,
+        }
+      );
 
       // Attempt to join via invite link or username
       await client.joinChannel(inviteLink);
 
       // Update status in database
-      await accountRepo.updateAccountChannelStatus(accountId, channelId, 'joined');
-
-      logger.info(`Account ${account.accountName} joined channel ${channelId} successfully`, {
-        accountId,
-        channelId
-      });
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-
-      logger.error(`Failed to join channel ${channelId} for account ${account.accountName}`, {
+      await accountRepo.updateAccountChannelStatus(
         accountId,
         channelId,
-        error: errorMessage
-      });
+        "joined"
+      );
+
+      logger.info(
+        `Account ${account.accountName} joined channel ${channelId} successfully`,
+        {
+          accountId,
+          channelId,
+        }
+      );
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : "Unknown error";
+
+      logger.error(
+        `Failed to join channel ${channelId} for account ${account.accountName}`,
+        {
+          accountId,
+          channelId,
+          error: errorMessage,
+        }
+      );
 
       // Update status in database
       await accountRepo.updateAccountChannelStatus(
         accountId,
         channelId,
-        'failed',
+        "failed",
         errorMessage
       );
 
@@ -525,10 +612,14 @@ class AccountManager {
    * This is called by the application to route messages to the main message processor
    */
   setMessageHandler(
-    handler: (message: Api.Message, accountId: number, accountName: string) => Promise<void>
+    handler: (
+      message: Api.Message,
+      accountId: number,
+      accountName: string
+    ) => Promise<void>
   ): void {
     this.messageHandler = handler;
-    logger.info('Message handler set for account manager');
+    logger.info("Message handler set for account manager");
   }
 
   /**
@@ -536,16 +627,20 @@ class AccountManager {
    */
   async addAccount(account: TelegramAccount): Promise<void> {
     try {
-      logger.info(`Adding new account ${account.accountName}`, { accountId: account.id });
+      logger.info(`Adding new account ${account.accountName}`, {
+        accountId: account.id,
+      });
 
       await this.initializeAccount(account);
       await this.syncChannelsForAccount(account.id);
 
-      logger.info(`Account ${account.accountName} added successfully`, { accountId: account.id });
+      logger.info(`Account ${account.accountName} added successfully`, {
+        accountId: account.id,
+      });
     } catch (error) {
       logger.error(`Failed to add account ${account.accountName}`, {
         accountId: account.id,
-        error
+        error,
       });
       throw error;
     }
@@ -557,7 +652,7 @@ class AccountManager {
   async removeAccount(accountId: number): Promise<void> {
     const instance = this.clients.get(accountId);
     if (!instance) {
-      logger.warn('Cannot remove account: not found', { accountId });
+      logger.warn("Cannot remove account: not found", { accountId });
       return;
     }
 
@@ -573,13 +668,19 @@ class AccountManager {
       this.clients.delete(accountId);
 
       // Update database status
-      await accountRepo.updateConnectionStatus(accountId, false, 'Account removed');
+      await accountRepo.updateConnectionStatus(
+        accountId,
+        false,
+        "Account removed"
+      );
 
-      logger.info(`Account ${account.accountName} removed successfully`, { accountId });
+      logger.info(`Account ${account.accountName} removed successfully`, {
+        accountId,
+      });
     } catch (error) {
       logger.error(`Failed to remove account ${account.accountName}`, {
         accountId,
-        error
+        error,
       });
       throw error;
     }
@@ -595,12 +696,12 @@ class AccountManager {
     reconnectAttempts: number;
     reconnecting: boolean;
   }> {
-    return Array.from(this.clients.values()).map(instance => ({
+    return Array.from(this.clients.values()).map((instance) => ({
       accountId: instance.account.id,
       accountName: instance.account.accountName,
       isConnected: instance.client.isConnected(),
       reconnectAttempts: instance.reconnectAttempts,
-      reconnecting: instance.reconnecting
+      reconnecting: instance.reconnecting,
     }));
   }
 
@@ -622,7 +723,7 @@ class AccountManager {
       accountName: instance.account.accountName,
       isConnected: instance.client.isConnected(),
       reconnectAttempts: instance.reconnectAttempts,
-      reconnecting: instance.reconnecting
+      reconnecting: instance.reconnecting,
     };
   }
 
@@ -631,25 +732,36 @@ class AccountManager {
    * Call this on application shutdown
    */
   async shutdown(): Promise<void> {
-    logger.info('Shutting down account manager...');
+    logger.info("Shutting down account manager...");
 
-    const promises = Array.from(this.clients.entries()).map(async ([accountId, instance]) => {
-      try {
-        await instance.client.disconnect();
-        await accountRepo.updateConnectionStatus(accountId, false, 'Shutdown');
-        logger.info(`Account ${instance.account.accountName} shut down`, { accountId });
-      } catch (error) {
-        logger.error(`Error shutting down account ${instance.account.accountName}`, {
-          accountId,
-          error
-        });
+    const promises = Array.from(this.clients.entries()).map(
+      async ([accountId, instance]) => {
+        try {
+          await instance.client.disconnect();
+          await accountRepo.updateConnectionStatus(
+            accountId,
+            false,
+            "Shutdown"
+          );
+          logger.info(`Account ${instance.account.accountName} shut down`, {
+            accountId,
+          });
+        } catch (error) {
+          logger.error(
+            `Error shutting down account ${instance.account.accountName}`,
+            {
+              accountId,
+              error,
+            }
+          );
+        }
       }
-    });
+    );
 
     await Promise.allSettled(promises);
     this.clients.clear();
 
-    logger.info('Account manager shutdown complete');
+    logger.info("Account manager shutdown complete");
   }
 
   /**
