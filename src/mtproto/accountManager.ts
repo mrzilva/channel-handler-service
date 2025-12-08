@@ -193,12 +193,7 @@ class AccountManager {
         // Another account already claimed this message
         return;
       }
-      logger.info("Processing message", {
-        message,
-        channelId,
-        accountId,
-        accountName,
-      });
+
       // Increment messages processed counter
       await accountRepo.incrementMessagesProcessed(accountId);
 

@@ -3,17 +3,17 @@
  * Processes messages from Telegram channels
  */
 
-import { Api } from 'telegram';
-import { channelStore } from '../services/channelStore';
-import { parseTokenAddress } from '../services/tokenParser';
-import { executeBuy } from '../services/buyExecutor';
-import { taskRepo } from '../database/repositories/taskRepo';
-import logger from '../utils/logger';
+import { Api } from "telegram";
+import { channelStore } from "../services/channelStore";
+import { parseTokenAddress } from "../services/tokenParser";
+import { executeBuy } from "../services/buyExecutor";
+import { taskRepo } from "../database/repositories/taskRepo";
+import logger from "../utils/logger";
 
 class MessageHandler {
   private stats = {
     messagesProcessed: 0,
-    tokensDetected: 0
+    tokensDetected: 0,
   };
 
   /**
@@ -39,6 +39,13 @@ class MessageHandler {
         return;
       }
 
+      logger.info("Processing message", {
+        message,
+        channelId,
+        accountId,
+        accountName,
+      });
+
       this.stats.messagesProcessed++;
 
       // Extract text from message
@@ -51,7 +58,7 @@ class MessageHandler {
       const parseResult = parseTokenAddress({
         text,
         entities: this.convertEntities(message.entities),
-        caption_entities: this.convertEntities(message.entities)
+        caption_entities: this.convertEntities(message.entities),
       });
 
       if (!parseResult.address) {
@@ -61,11 +68,13 @@ class MessageHandler {
       const tokenAddress = parseResult.address;
       this.stats.tokensDetected++;
 
-      logger.info('Token detected in channel', {
+      logger.info("Token detected in channel", {
         channelId,
         tokenAddress,
         method: parseResult.method,
-        processedBy: accountName ? `${accountName} (${accountId})` : 'single-account-mode'
+        processedBy: accountName
+          ? `${accountName} (${accountId})`
+          : "single-account-mode",
       });
 
       // Get all tasks that include this channel
@@ -76,11 +85,11 @@ class MessageHandler {
       const channelDisplayName = channelInfo?.displayName;
 
       // Filter active tasks
-      const activeTasks = tasks.filter(task => task.isActive);
+      const activeTasks = tasks.filter((task) => task.isActive);
 
       // Process buys in parallel for all active tasks
       const results = await Promise.allSettled(
-        activeTasks.map(task =>
+        activeTasks.map((task) =>
           executeBuy(
             task.userId,
             task.id.toString(),
@@ -96,19 +105,19 @@ class MessageHandler {
 
       // Log any failures
       results.forEach((result, index) => {
-        if (result.status === 'rejected') {
+        if (result.status === "rejected") {
           const task = activeTasks[index];
-          logger.error('Buy execution failed for task', {
+          logger.error("Buy execution failed for task", {
             taskId: task.id,
             userId: task.userId,
             channelId,
             tokenAddress,
-            error: result.reason
+            error: result.reason,
           });
         }
       });
     } catch (error) {
-      logger.error('Message processing failed', error);
+      logger.error("Message processing failed", error);
     }
   }
 
@@ -127,7 +136,7 @@ class MessageHandler {
    */
   private extractMessageText(message: Api.Message): string {
     // Get message text or caption for media messages
-    return message.message || '';
+    return message.message || "";
   }
 
   /**
@@ -136,10 +145,10 @@ class MessageHandler {
   private convertEntities(entities?: Api.TypeMessageEntity[]): any[] {
     if (!entities) return [];
 
-    return entities.map(entity => {
+    return entities.map((entity) => {
       const result: any = {
         offset: entity.offset,
-        length: entity.length
+        length: entity.length,
       };
 
       if (entity instanceof Api.MessageEntityTextUrl) {
@@ -156,7 +165,7 @@ class MessageHandler {
   getStats() {
     return {
       messagesProcessed: this.stats.messagesProcessed,
-      tokensDetected: this.stats.tokensDetected
+      tokensDetected: this.stats.tokensDetected,
     };
   }
 
