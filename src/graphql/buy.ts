@@ -95,7 +95,8 @@ export async function executeBuyMutation(
   buyAmount: number,
   slippage: number,
   priorityFee: number,
-  antimevTip: number = 0
+  antimevTip: number = 0,
+  useAntiMev: boolean
 ): Promise<{
   success: boolean;
   transactionId?: string;
@@ -113,7 +114,7 @@ export async function executeBuyMutation(
         slippage: slippage,
         tip: priorityFee > 0 ? priorityFee : undefined,
         mevTip: antimevTip > 0 ? antimevTip : undefined,
-        useAntiMev: antimevTip > 0 ? true : false,
+        useAntiMev: useAntiMev,
         // bypassDublicateGuard: byPassBuyGuard,
       },
     };

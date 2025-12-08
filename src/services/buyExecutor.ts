@@ -3,14 +3,14 @@
  * Handles buy order execution through GraphQL
  */
 
-import { executeBuyMutation } from '../graphql/buy';
-import { getToken } from '../graphql/token';
-import * as executionRepo from '../database/repositories/executionRepo';
-import * as blacklistRepo from '../database/repositories/blacklistRepo';
-import { TaskSettings } from '../types/interfaces';
-import { ERROR_ACTIONS, BUY_ERROR_CODES } from '../types/errorCodes';
-import { disableTaskAndNotify, notifyUser } from './notificationService';
-import logger from '../utils/logger';
+import { executeBuyMutation } from "../graphql/buy";
+import { getToken } from "../graphql/token";
+import * as executionRepo from "../database/repositories/executionRepo";
+import * as blacklistRepo from "../database/repositories/blacklistRepo";
+import { TaskSettings } from "../types/interfaces";
+import { ERROR_ACTIONS, BUY_ERROR_CODES } from "../types/errorCodes";
+import { disableTaskAndNotify, notifyUser } from "./notificationService";
+import logger from "../utils/logger";
 
 type ExecuteBuyResult = {
   success: boolean;
@@ -48,7 +48,8 @@ export async function executeBuy(
   try {
     // Resolve token mint if duplicate detection is needed
     // This prevents buying the same token twice when channel posts both token address and pair address
-    const needsMintResolution = settings.firstBuyOnly || settings.maxBuysPerToken > 0;
+    const needsMintResolution =
+      settings.firstBuyOnly || settings.maxBuysPerToken > 0;
     let resolvedMint = tokenAddress;
 
     if (needsMintResolution) {
@@ -57,7 +58,7 @@ export async function executeBuy(
         if (tokenData?.mint) {
           resolvedMint = tokenData.mint;
           if (resolvedMint !== tokenAddress) {
-            logger.debug('Resolved token mint', {
+            logger.debug("Resolved token mint", {
               original: tokenAddress,
               resolved: resolvedMint,
               userId,
@@ -66,48 +67,62 @@ export async function executeBuy(
         }
       } catch (err) {
         // If token lookup fails, continue with original address
-        logger.warn('Failed to resolve token mint, using original', {
+        logger.warn("Failed to resolve token mint, using original", {
           tokenAddress,
-          error: err instanceof Error ? err.message : 'Unknown error',
+          error: err instanceof Error ? err.message : "Unknown error",
         });
       }
     }
 
     // Check firstBuyOnly - skip if any execution attempt exists (using resolved mint)
     if (settings.firstBuyOnly) {
-      const hasAnyExecution = await executionRepo.checkAnyExecution(userId, resolvedMint);
+      const hasAnyExecution = await executionRepo.checkAnyExecution(
+        userId,
+        resolvedMint
+      );
       if (hasAnyExecution) {
-        logger.info(`Token ${resolvedMint} already attempted for user ${userId} (firstBuyOnly enabled)`);
+        logger.info(
+          `Token ${resolvedMint} already attempted for user ${userId} (firstBuyOnly enabled)`
+        );
         return {
           success: false,
-          error: 'Token already attempted (firstBuyOnly enabled)'
+          error: "Token already attempted (firstBuyOnly enabled)",
         };
       }
     }
 
     // Check max buys per token limit (0 means unlimited) - using resolved mint
     if (settings.maxBuysPerToken > 0) {
-      const buyCount = await executionRepo.countSuccessfulBuys(userId, resolvedMint);
+      const buyCount = await executionRepo.countSuccessfulBuys(
+        userId,
+        resolvedMint
+      );
       if (buyCount >= settings.maxBuysPerToken) {
-        logger.info(`Token ${resolvedMint} reached max buy limit for user ${userId}`, {
-          buyCount,
-          limit: settings.maxBuysPerToken
-        });
+        logger.info(
+          `Token ${resolvedMint} reached max buy limit for user ${userId}`,
+          {
+            buyCount,
+            limit: settings.maxBuysPerToken,
+          }
+        );
         return {
           success: false,
-          error: `Maximum buy limit reached (${settings.maxBuysPerToken})`
+          error: `Maximum buy limit reached (${settings.maxBuysPerToken})`,
         };
       }
     }
 
     // Check token blacklist for this task
     const taskIdNum = Number(taskId);
-    const isBlacklisted = await blacklistRepo.isTokenBlacklisted(taskIdNum, tokenAddress);
+    const isBlacklisted = await blacklistRepo.isTokenBlacklisted(
+      taskIdNum,
+      tokenAddress
+    );
     if (isBlacklisted) {
       logger.info(`Token ${tokenAddress} is blacklisted for task ${taskIdNum}`);
       return {
         success: false,
-        error: 'Token is blacklisted for this task'
+        error: "Token is blacklisted for this task",
       };
     }
 
@@ -119,16 +134,19 @@ export async function executeBuy(
       channelName,
       tokenAddress: resolvedMint,
       amount: settings.autobuyAmount || 0.1,
-      status: 'pending'
+      status: "pending",
     });
 
     // Execute buy through GraphQL
-    logger.info(`Executing buy for token ${tokenAddress}`, { channelId, userId });
+    logger.info(`Executing buy for token ${tokenAddress}`, {
+      channelId,
+      userId,
+    });
 
     // Determine antimevTip based on useAntiMev toggle
     const antimevTipValue = settings.useAntiMev
-      ? (settings.antimevTip || 0)  // Use stored value if enabled
-      : 0;                            // Force to 0 if disabled
+      ? settings.antimevTip || 0 // Use stored value if enabled
+      : 0; // Force to 0 if disabled
 
     const buyResult = await executeBuyMutation(
       Number(userId),
@@ -136,30 +154,37 @@ export async function executeBuy(
       settings.autobuyAmount || 0.1,
       settings.slippage || 15,
       settings.priorityFee || 0.001,
-      antimevTipValue
+      antimevTipValue,
+      settings.useAntiMev || false
     );
 
     if (buyResult.success) {
       // Update execution as successful
-      await executionRepo.updateExecutionStatus(executionId, userId, 'success', buyResult.transactionId);
+      await executionRepo.updateExecutionStatus(
+        executionId,
+        userId,
+        "success",
+        buyResult.transactionId
+      );
 
       logger.info(`Buy successful for token ${tokenAddress}`, {
         channelId,
-        transactionId: buyResult.transactionId
+        transactionId: buyResult.transactionId,
       });
 
       return {
         success: true,
         transactionId: buyResult.transactionId,
-        method: 'quickBuy'
+        method: "quickBuy",
       };
     } else {
       // Use errorCode from GraphQL response, fallback to extraction from message
-      const errorCode = buyResult.errorCode || extractErrorCode(buyResult.error || '');
+      const errorCode =
+        buyResult.errorCode || extractErrorCode(buyResult.error || "");
       const actionConfig = ERROR_ACTIONS[errorCode];
 
       // Handle based on action config
-      if (actionConfig?.action === 'disable_and_notify') {
+      if (actionConfig?.action === "disable_and_notify") {
         await disableTaskAndNotify(
           {
             userId,
@@ -171,7 +196,7 @@ export async function executeBuy(
           errorCode,
           actionConfig.message
         );
-      } else if (actionConfig?.action === 'notify_only') {
+      } else if (actionConfig?.action === "notify_only") {
         await notifyUser(
           {
             userId,
@@ -188,26 +213,32 @@ export async function executeBuy(
       // else: log_only - just log (done below)
 
       // Update execution as failed
-      await executionRepo.updateExecutionStatus(executionId, userId, 'failed', undefined, buyResult.error);
+      await executionRepo.updateExecutionStatus(
+        executionId,
+        userId,
+        "failed",
+        undefined,
+        buyResult.error
+      );
 
       logger.error(`Buy failed for token ${tokenAddress}`, {
         channelId,
         error: buyResult.error,
         errorCode,
-        actionTaken: actionConfig?.action || 'log_only',
+        actionTaken: actionConfig?.action || "log_only",
         userId,
       });
 
       return {
         success: false,
-        error: buyResult.error || 'Buy execution failed'
+        error: buyResult.error || "Buy execution failed",
       };
     }
   } catch (error) {
-    logger.error('Buy executor error', { error, tokenAddress, channelId });
+    logger.error("Buy executor error", { error, tokenAddress, channelId });
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Unknown error'
+      error: error instanceof Error ? error.message : "Unknown error",
     };
   }
 }
