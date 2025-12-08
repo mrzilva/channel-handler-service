@@ -15,7 +15,9 @@ const logFormat = winston.format.combine(
   winston.format.splat(),
   winston.format.json(),
   winston.format.printf(({ timestamp, level, message, ...meta }) => {
-    return `${timestamp} [${level.toUpperCase()}]: ${message} ${
+    // Handle case where message is an object
+    const msgStr = typeof message === 'object' ? JSON.stringify(message) : message;
+    return `${timestamp} [${level.toUpperCase()}]: ${msgStr} ${
       Object.keys(meta).length ? JSON.stringify(meta, null, 2) : ''
     }`;
   })
