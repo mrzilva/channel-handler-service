@@ -233,6 +233,22 @@ export async function getAccountChannels(accountId: number): Promise<AccountChan
 }
 
 /**
+ * Get count of joined channels for an account
+ */
+export async function getJoinedChannelCount(accountId: number): Promise<number> {
+  try {
+    const result = await dbGet(`
+      SELECT COUNT(*) as count FROM account_channels
+      WHERE account_id = ? AND join_status = 'joined'
+    `, [accountId]) as { count: number } | undefined;
+    return result?.count ?? 0;
+  } catch (error) {
+    logger.error('Failed to get joined channel count', { error, accountId });
+    return 0;
+  }
+}
+
+/**
  * Map database row to TelegramAccount
  */
 function mapRowToAccount(row: any): TelegramAccount {

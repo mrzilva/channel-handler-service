@@ -50,7 +50,8 @@ export const adminRouter = router({
         };
 
         // Check for connected accounts in AccountManager
-        const connectedAccounts = accountManager.getAccountsStatus().filter(a => a.isConnected);
+        const accountStatuses = await accountManager.getAccountsStatus();
+        const connectedAccounts = accountStatuses.filter(a => a.isConnected);
 
         if (connectedAccounts.length > 0) {
           // Use AccountManager (multi-account mode)

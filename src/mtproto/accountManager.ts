@@ -414,7 +414,8 @@ class AccountManager {
     accountUsed?: string;
   }> {
     // Find first connected account
-    const connectedAccounts = this.getAccountsStatus().filter(
+    const statuses = await this.getAccountsStatus();
+    const connectedAccounts = statuses.filter(
       (a) => a.isConnected
     );
 
@@ -684,20 +685,34 @@ class AccountManager {
   /**
    * Get status of all accounts
    */
-  getAccountsStatus(): Array<{
+  async getAccountsStatus(): Promise<Array<{
     accountId: number;
     accountName: string;
     isConnected: boolean;
     reconnectAttempts: number;
     reconnecting: boolean;
-  }> {
-    return Array.from(this.clients.values()).map((instance) => ({
-      accountId: instance.account.id,
-      accountName: instance.account.accountName,
-      isConnected: instance.client.isConnected(),
-      reconnectAttempts: instance.reconnectAttempts,
-      reconnecting: instance.reconnecting,
-    }));
+    dcId: number | null;
+    isActive: boolean;
+    messagesProcessed: number;
+    channelsJoined: number;
+    channelsTotal: number;
+  }>> {
+    const totalChannels = channelStore.size();
+    const statuses = await Promise.all(
+      Array.from(this.clients.values()).map(async (instance) => ({
+        accountId: instance.account.id,
+        accountName: instance.account.accountName,
+        isConnected: instance.client.isConnected(),
+        reconnectAttempts: instance.reconnectAttempts,
+        reconnecting: instance.reconnecting,
+        dcId: instance.client.getDcId(),
+        isActive: instance.account.isActive,
+        messagesProcessed: instance.account.messagesProcessed,
+        channelsJoined: await accountRepo.getJoinedChannelCount(instance.account.id),
+        channelsTotal: totalChannels,
+      }))
+    );
+    return statuses;
   }
 
   /**

@@ -102,7 +102,8 @@ async function startServer() {
         // Initialize all accounts
         await accountManager.initialize();
 
-        const connectedCount = accountManager.getAccountsStatus().filter(a => a.isConnected).length;
+        const statuses = await accountManager.getAccountsStatus();
+        const connectedCount = statuses.filter(a => a.isConnected).length;
         logger.info(`Multi-account system initialized: ${connectedCount}/${accounts.length} accounts connected`);
       } else {
         // Fallback to legacy single-account mode

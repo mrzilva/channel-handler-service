@@ -423,6 +423,13 @@ class MTProtoClient {
   getClient(): TelegramClient | null {
     return this.client;
   }
+
+  /**
+   * Get datacenter ID
+   */
+  getDcId(): number | null {
+    return this.client?.session?.dcId ?? null;
+  }
 }
 
 // Export class for multi-account support

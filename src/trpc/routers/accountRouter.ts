@@ -37,7 +37,7 @@ export const accountRouter = router({
       const accounts = await accountRepo.getAllActiveAccounts();
 
       // Get live status from account manager
-      const accountStatuses = accountManager.getAccountsStatus();
+      const accountStatuses = await accountManager.getAccountsStatus();
       const statusMap = new Map(accountStatuses.map(s => [s.accountId, s]));
 
       return {
@@ -510,7 +510,7 @@ export const accountRouter = router({
       }
 
       try {
-        const statuses = accountManager.getAccountsStatus();
+        const statuses = await accountManager.getAccountsStatus();
         return {
           success: true,
           statuses
