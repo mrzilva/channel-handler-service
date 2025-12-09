@@ -12,13 +12,18 @@ const transport = new transports.DailyRotateFile({
 
 type JsonReplacer = ((this: any, key: string, value: any) => any) | (string | number)[] | null | undefined;
 
-function serializeError(value: any) {
+function serializeValue(value: any) {
   if (value instanceof Error) {
     return {
       message: value.message,
       stack: value.stack,
       name: value.name
     };
+  }
+  // Call toJSON() if available (for GramJS objects)
+  // This must be done before JSON.stringify so BigInts can be handled by replacer
+  if (value && typeof value.toJSON === 'function') {
+    return value.toJSON();
   }
   return value;
 }
@@ -29,7 +34,7 @@ function wrapReplacer(replacer: JsonReplacer = (k: string, v: any) => v) {
       return v.toString();
     }
     if (v instanceof Error) {
-      return serializeError(v);
+      return serializeValue(v);
     }
     if (typeof replacer === "function") {
       return replacer(k, v);
@@ -49,7 +54,7 @@ const logger = createLogger({
     format.timestamp(),
     format.printf(({ timestamp, level, message, ...metadata }) => {
       const safeMetadata = Object.fromEntries(
-        Object.entries(metadata).map(([k, v]) => [k, serializeError(v)])
+        Object.entries(metadata).map(([k, v]) => [k, serializeValue(v)])
       );
       return `[${timestamp}] ${level}: ${message}. ${Object.keys(safeMetadata).length ? loggerJSONstringify(safeMetadata) : ""}`;
     })
