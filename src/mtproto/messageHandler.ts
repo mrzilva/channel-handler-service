@@ -40,7 +40,7 @@ class MessageHandler {
       }
 
       logger.info("Processing message", {
-        message,
+        msg: message,
         channelId,
         accountId,
         accountName,
