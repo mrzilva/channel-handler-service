@@ -361,7 +361,7 @@ class AccountManager {
         }
       );
 
-      // Join each channel
+      // Join each channel with rate limiting (1 per minute)
       for (const channel of channels) {
         try {
           await this.joinChannel(
@@ -369,6 +369,8 @@ class AccountManager {
             channel.channelId,
             channel.inviteLink
           );
+          // Wait ~60 seconds between joins to avoid Telegram rate limiting
+          await new Promise(resolve => setTimeout(resolve, 55000 + Math.random() * 10000));
         } catch (error) {
           logger.error(
             `Failed to join channel ${channel.channelId} for account ${account.accountName}`,
