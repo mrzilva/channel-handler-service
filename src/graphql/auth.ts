@@ -137,14 +137,12 @@ export async function doAuth(
  * Get login info for a user - checks cache first
  */
 export async function getLoginInfo(userId: number): Promise<LoginInfo> {
-  console.log("Getting login info for user:", userId);
   let loginInfo = loginCache.get(userId);
 
   if (loginInfo) {
-    console.log("Found cached login info for user:", userId);
     return loginInfo;
   }
-  console.log("No cached login info for user:", userId);
+
   // No cached token, do authentication
   return await doAuth(userId);
 }

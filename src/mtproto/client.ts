@@ -90,6 +90,19 @@ class MTProtoClient {
       // Connect to Telegram
       await this.client.connect();
 
+      // Trigger update mechanism by making an API call
+      // This ensures the client is ready to receive messages
+      // Without this, connect() alone may not initialize the update loop
+      const me = await this.client.getMe();
+
+      // Log connection info including datacenter
+      const dcId = this.client.session.dcId;
+      logger.info('MTProto client connected', {
+        dcId,
+        userId: me?.id?.toString(),
+        username: me?.username,
+      });
+
       // Save session if new
       if (!config.session) {
         const sessionString = this.client.session.save() as unknown as string;

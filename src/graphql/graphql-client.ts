@@ -131,9 +131,9 @@ const client = ({ accessToken, systemSign = false, userId }: ClientParams) => {
   });
 
   // If userId is provided, wrap the client with logging
-  // if (userId !== undefined) {
-  return createLoggingClient(apolloClient, 0);
-  // }
+  if (userId !== undefined) {
+    return createLoggingClient(apolloClient, userId);
+  }
 
   return apolloClient;
 };
