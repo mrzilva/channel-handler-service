@@ -406,27 +406,31 @@ class AccountManager {
         }
 
         try {
-          logger.info(
-            `[${i + 1}/${channels.length}] Joining channel ${channel.displayName || channel.channelId}`,
-            { accountId, channelId: channel.channelId, accountName: account.accountName }
-          );
-
-          // Wrap joinChannel with timeout
-          await withTimeout(
+          // Wrap joinChannel with timeout - returns true if API call was made
+          const madeApiCall = await withTimeout(
             this.joinChannel(accountId, channel.channelId, channel.inviteLink),
             this.joinTimeoutMs,
             `Join channel ${channel.channelId}`
           );
-          joined++;
 
-          // Wait ~60 seconds between joins to avoid Telegram rate limiting
-          if (i < channels.length - 1) {
-            const waitTime = 55000 + Math.random() * 10000;
-            logger.debug(
-              `Waiting ${Math.round(waitTime / 1000)}s before next join...`,
-              { accountId, progress: `${i + 1}/${channels.length}` }
+          if (madeApiCall) {
+            joined++;
+            logger.info(
+              `[${i + 1}/${channels.length}] Joined channel ${channel.displayName || channel.channelId}`,
+              { accountId, channelId: channel.channelId, accountName: account.accountName }
             );
-            await new Promise((resolve) => setTimeout(resolve, waitTime));
+
+            // Only wait after actual API calls to avoid Telegram rate limiting
+            if (i < channels.length - 1) {
+              const waitTime = 55000 + Math.random() * 10000;
+              logger.debug(
+                `Waiting ${Math.round(waitTime / 1000)}s before next join...`,
+                { accountId, progress: `${i + 1}/${channels.length}` }
+              );
+              await new Promise((resolve) => setTimeout(resolve, waitTime));
+            }
+          } else {
+            skipped++;
           }
         } catch (error) {
           const errorMessage = error instanceof Error ? error.message : "Unknown error";
@@ -555,12 +559,13 @@ class AccountManager {
   /**
    * Join a channel for a specific account
    * Includes smart duplicate detection for same phone number sessions
+   * @returns true if an API call was made, false if skipped (already joined/permanent error)
    */
   private async joinChannel(
     accountId: number,
     channelId: string,
     inviteLink: string
-  ): Promise<void> {
+  ): Promise<boolean> {
     const instance = this.clients.get(accountId);
     if (!instance) {
       throw new Error("Account not found");
@@ -579,14 +584,14 @@ class AccountManager {
           logger.debug(
             `Account ${account.accountName} already joined channel ${channelId}`
           );
-          return;
+          return false; // No API call made
         }
         // Skip if this account already has a permanent error for this channel
         if (status.joinStatus === "failed" && isPermanentJoinError(status.lastError)) {
           logger.debug(
             `Skipping join - account ${account.accountName} has permanent error for channel ${channelId}: ${status.lastError}`
           );
-          return;
+          return false; // No API call made
         }
       }
 
@@ -623,7 +628,7 @@ class AccountManager {
               channelId,
               "joined"
             );
-            return;
+            return false; // No API call made
           }
         }
       }
@@ -653,6 +658,8 @@ class AccountManager {
           channelId,
         }
       );
+
+      return true; // API call was made
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : "Unknown error";
