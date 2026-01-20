@@ -7,6 +7,7 @@
 import { MTProtoClient } from "./client";
 import { Api } from "telegram";
 import * as accountRepo from "../database/repositories/accountRepo";
+import { isPermanentJoinError, getChannelPermanentError } from "../database/repositories/accountRepo";
 import { channelStore } from "../services/channelStore";
 import { messageDeduplicator } from "../services/messageDeduplicator";
 import { TelegramAccount } from "../types/interfaces";
@@ -19,6 +20,31 @@ type ClientInstance = {
   reconnecting: boolean;
 };
 
+/**
+ * Timeout wrapper for async operations
+ */
+async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  operationName: string
+): Promise<T> {
+  let timeoutId: NodeJS.Timeout;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => {
+      reject(new Error(`${operationName} timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+  });
+
+  try {
+    const result = await Promise.race([promise, timeoutPromise]);
+    clearTimeout(timeoutId!);
+    return result;
+  } catch (error) {
+    clearTimeout(timeoutId!);
+    throw error;
+  }
+}
+
 class AccountManager {
   private clients: Map<number, ClientInstance> = new Map();
   private messageHandler?: (
@@ -28,6 +54,7 @@ class AccountManager {
   ) => Promise<void>;
   private maxReconnectAttempts = 10;
   private baseReconnectDelay = 5000; // 5 seconds
+  private joinTimeoutMs = 30000; // 30 seconds timeout for join operations
 
   /**
    * Initialize account manager with all active accounts
@@ -343,7 +370,7 @@ class AccountManager {
       return;
     }
 
-    const { account, client } = instance;
+    const { account } = instance;
 
     try {
       // Get all monitored channels
@@ -356,44 +383,81 @@ class AccountManager {
 
       logger.info(
         `Syncing ${channels.length} channels for account ${account.accountName}`,
-        {
-          accountId,
-        }
+        { accountId }
       );
 
+      let joined = 0;
+      let skipped = 0;
+      let failed = 0;
+
       // Join each channel with rate limiting (1 per minute)
-      for (const channel of channels) {
+      for (let i = 0; i < channels.length; i++) {
+        const channel = channels[i];
+
+        // Check for permanent errors first (skip if another account already failed permanently)
+        const permanentError = await getChannelPermanentError(channel.channelId);
+        if (permanentError) {
+          logger.debug(
+            `Skipping channel ${channel.channelId} - permanent error: ${permanentError}`,
+            { accountId, channelId: channel.channelId }
+          );
+          skipped++;
+          continue;
+        }
+
         try {
-          await this.joinChannel(
-            accountId,
-            channel.channelId,
-            channel.inviteLink
+          logger.info(
+            `[${i + 1}/${channels.length}] Joining channel ${channel.displayName || channel.channelId}`,
+            { accountId, channelId: channel.channelId, accountName: account.accountName }
           );
+
+          // Wrap joinChannel with timeout
+          await withTimeout(
+            this.joinChannel(accountId, channel.channelId, channel.inviteLink),
+            this.joinTimeoutMs,
+            `Join channel ${channel.channelId}`
+          );
+          joined++;
+
           // Wait ~60 seconds between joins to avoid Telegram rate limiting
-          await new Promise(resolve => setTimeout(resolve, 55000 + Math.random() * 10000));
+          if (i < channels.length - 1) {
+            const waitTime = 55000 + Math.random() * 10000;
+            logger.debug(
+              `Waiting ${Math.round(waitTime / 1000)}s before next join...`,
+              { accountId, progress: `${i + 1}/${channels.length}` }
+            );
+            await new Promise((resolve) => setTimeout(resolve, waitTime));
+          }
         } catch (error) {
-          logger.error(
-            `Failed to join channel ${channel.channelId} for account ${account.accountName}`,
-            {
-              accountId,
-              channelId: channel.channelId,
-              error,
-            }
-          );
+          const errorMessage = error instanceof Error ? error.message : "Unknown error";
+          failed++;
+
+          // Check if this is a permanent error
+          if (isPermanentJoinError(errorMessage)) {
+            logger.warn(
+              `Permanent error joining channel ${channel.channelId} - will skip on future syncs`,
+              { accountId, channelId: channel.channelId, error: errorMessage }
+            );
+          } else {
+            logger.error(
+              `Failed to join channel ${channel.channelId} for account ${account.accountName}`,
+              { accountId, channelId: channel.channelId, error: errorMessage }
+            );
+          }
         }
       }
 
       logger.info(`Channel sync complete for account ${account.accountName}`, {
         accountId,
         totalChannels: channels.length,
+        joined,
+        skipped,
+        failed,
       });
     } catch (error) {
       logger.error(
         `Failed to sync channels for account ${account.accountName}`,
-        {
-          accountId,
-          error,
-        }
+        { accountId, error }
       );
     }
   }
@@ -505,16 +569,25 @@ class AccountManager {
     const { account, client } = instance;
 
     try {
-      // Check if this account already joined
+      // Check if this account already joined or has a permanent error
       const status = await accountRepo.getAccountChannelStatus(
         accountId,
         channelId
       );
-      if (status && status.joinStatus === "joined") {
-        logger.debug(
-          `Account ${account.accountName} already joined channel ${channelId}`
-        );
-        return;
+      if (status) {
+        if (status.joinStatus === "joined") {
+          logger.debug(
+            `Account ${account.accountName} already joined channel ${channelId}`
+          );
+          return;
+        }
+        // Skip if this account already has a permanent error for this channel
+        if (status.joinStatus === "failed" && isPermanentJoinError(status.lastError)) {
+          logger.debug(
+            `Skipping join - account ${account.accountName} has permanent error for channel ${channelId}: ${status.lastError}`
+          );
+          return;
+        }
       }
 
       // Check if another session with same Telegram user ID already joined

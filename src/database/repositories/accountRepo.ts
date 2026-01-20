@@ -249,6 +249,50 @@ export async function getJoinedChannelCount(accountId: number): Promise<number> 
 }
 
 /**
+ * Permanent error patterns - channels with these errors should not be retried
+ */
+export const PERMANENT_JOIN_ERRORS = [
+  'INVITE_HASH_EXPIRED',
+  'INVITE_HASH_INVALID',
+  'INVITE_REQUEST_SENT',  // Needs admin approval
+  'CHANNEL_PRIVATE',
+  'USER_BANNED_IN_CHANNEL',
+  'CHAT_ADMIN_REQUIRED',
+  'CHANNELS_TOO_MUCH',  // Account has joined too many channels
+  'USER_CHANNELS_TOO_MUCH',
+];
+
+/**
+ * Check if an error message indicates a permanent failure
+ */
+export function isPermanentJoinError(errorMessage: string | null | undefined): boolean {
+  if (!errorMessage) return false;
+  return PERMANENT_JOIN_ERRORS.some(pattern => errorMessage.includes(pattern));
+}
+
+/**
+ * Check if a channel has a permanent error (across any account)
+ * Returns the error message if found, null otherwise
+ */
+export async function getChannelPermanentError(channelId: string): Promise<string | null> {
+  try {
+    const row = await dbGet(`
+      SELECT last_error FROM account_channels
+      WHERE channel_id = ? AND join_status = 'failed' AND last_error IS NOT NULL
+      LIMIT 1
+    `, [channelId]) as { last_error: string } | undefined;
+
+    if (row && isPermanentJoinError(row.last_error)) {
+      return row.last_error;
+    }
+    return null;
+  } catch (error) {
+    logger.error('Failed to check channel permanent error', { error, channelId });
+    return null;
+  }
+}
+
+/**
  * Map database row to TelegramAccount
  */
 function mapRowToAccount(row: any): TelegramAccount {

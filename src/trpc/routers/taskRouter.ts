@@ -142,6 +142,10 @@ export const taskRouter = router({
         const task = await taskRepo.getTaskByUuid(input.taskUuid);
 
         if (!task) {
+          logger.warn("Task not found for get", {
+            taskUuid: input.taskUuid,
+            userId: input.userId,
+          });
           throw new TRPCError({
             code: "NOT_FOUND",
             message: "Task not found",
@@ -150,6 +154,11 @@ export const taskRouter = router({
 
         // Verify ownership
         if (task.userId !== input.userId) {
+          logger.warn("User does not have access to task for get", {
+            taskUuid: input.taskUuid,
+            requestUserId: input.userId,
+            taskOwnerId: task.userId,
+          });
           throw new TRPCError({
             code: "FORBIDDEN",
             message: "You do not have access to this task",
@@ -192,7 +201,22 @@ export const taskRouter = router({
       try {
         // Verify ownership
         const task = await taskRepo.getTaskByUuid(input.taskUuid);
-        if (!task || task.userId !== input.userId) {
+        if (!task) {
+          logger.warn("Task not found for update", {
+            taskUuid: input.taskUuid,
+            userId: input.userId,
+          });
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Task not found",
+          });
+        }
+        if (task.userId !== input.userId) {
+          logger.warn("User does not have access to task for update", {
+            taskUuid: input.taskUuid,
+            requestUserId: input.userId,
+            taskOwnerId: task.userId,
+          });
           throw new TRPCError({
             code: "FORBIDDEN",
             message: "You do not have access to this task",
@@ -215,7 +239,10 @@ export const taskRouter = router({
           message: "Task updated successfully",
         };
       } catch (error) {
-        if (error instanceof TRPCError && error.code === "FORBIDDEN") {
+        if (
+          error instanceof TRPCError &&
+          (error.code === "FORBIDDEN" || error.code === "NOT_FOUND")
+        ) {
           throw error;
         }
         logger.error("Failed to update task", error);
@@ -240,7 +267,22 @@ export const taskRouter = router({
       try {
         // Verify ownership
         const task = await taskRepo.getTaskByUuid(input.taskUuid);
-        if (!task || task.userId !== input.userId) {
+        if (!task) {
+          logger.warn("Task not found for resetToDefaults", {
+            taskUuid: input.taskUuid,
+            userId: input.userId,
+          });
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Task not found",
+          });
+        }
+        if (task.userId !== input.userId) {
+          logger.warn("User does not have access to task for resetToDefaults", {
+            taskUuid: input.taskUuid,
+            requestUserId: input.userId,
+            taskOwnerId: task.userId,
+          });
           throw new TRPCError({
             code: "FORBIDDEN",
             message: "You do not have access to this task",
@@ -278,7 +320,10 @@ export const taskRouter = router({
           settings: defaultSettings,
         };
       } catch (error) {
-        if (error instanceof TRPCError && error.code === "FORBIDDEN") {
+        if (
+          error instanceof TRPCError &&
+          (error.code === "FORBIDDEN" || error.code === "NOT_FOUND")
+        ) {
           throw error;
         }
         logger.error("Failed to reset task settings", error);
@@ -303,7 +348,22 @@ export const taskRouter = router({
       try {
         // Verify ownership
         const task = await taskRepo.getTaskByUuid(input.taskUuid);
-        if (!task || task.userId !== input.userId) {
+        if (!task) {
+          logger.warn("Task not found for delete", {
+            taskUuid: input.taskUuid,
+            userId: input.userId,
+          });
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Task not found",
+          });
+        }
+        if (task.userId !== input.userId) {
+          logger.warn("User does not have access to task for delete", {
+            taskUuid: input.taskUuid,
+            requestUserId: input.userId,
+            taskOwnerId: task.userId,
+          });
           throw new TRPCError({
             code: "FORBIDDEN",
             message: "You do not have access to this task",
@@ -322,7 +382,10 @@ export const taskRouter = router({
           message: "Task deleted successfully",
         };
       } catch (error) {
-        if (error instanceof TRPCError && error.code === "FORBIDDEN") {
+        if (
+          error instanceof TRPCError &&
+          (error.code === "FORBIDDEN" || error.code === "NOT_FOUND")
+        ) {
           throw error;
         }
         logger.error("Failed to delete task", error);
@@ -348,7 +411,22 @@ export const taskRouter = router({
       try {
         // Verify ownership
         const task = await taskRepo.getTaskByUuid(input.taskUuid);
-        if (!task || task.userId !== input.userId) {
+        if (!task) {
+          logger.warn("Task not found for addChannels", {
+            taskUuid: input.taskUuid,
+            userId: input.userId,
+          });
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Task not found",
+          });
+        }
+        if (task.userId !== input.userId) {
+          logger.warn("User does not have access to task for addChannels", {
+            taskUuid: input.taskUuid,
+            requestUserId: input.userId,
+            taskOwnerId: task.userId,
+          });
           throw new TRPCError({
             code: "FORBIDDEN",
             message: "You do not have access to this task",
@@ -370,7 +448,10 @@ export const taskRouter = router({
           message: `${input.channelIds.length} channels added to task`,
         };
       } catch (error) {
-        if (error instanceof TRPCError && error.code === "FORBIDDEN") {
+        if (
+          error instanceof TRPCError &&
+          (error.code === "FORBIDDEN" || error.code === "NOT_FOUND")
+        ) {
           throw error;
         }
         logger.error("Failed to add channels to task", error);
@@ -396,7 +477,22 @@ export const taskRouter = router({
       try {
         // Verify ownership
         const task = await taskRepo.getTaskByUuid(input.taskUuid);
-        if (!task || task.userId !== input.userId) {
+        if (!task) {
+          logger.warn("Task not found for removeChannels", {
+            taskUuid: input.taskUuid,
+            userId: input.userId,
+          });
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Task not found",
+          });
+        }
+        if (task.userId !== input.userId) {
+          logger.warn("User does not have access to task for removeChannels", {
+            taskUuid: input.taskUuid,
+            requestUserId: input.userId,
+            taskOwnerId: task.userId,
+          });
           throw new TRPCError({
             code: "FORBIDDEN",
             message: "You do not have access to this task",
@@ -418,7 +514,10 @@ export const taskRouter = router({
           message: `${input.channelIds.length} channels removed from task`,
         };
       } catch (error) {
-        if (error instanceof TRPCError && error.code === "FORBIDDEN") {
+        if (
+          error instanceof TRPCError &&
+          (error.code === "FORBIDDEN" || error.code === "NOT_FOUND")
+        ) {
           throw error;
         }
         logger.error("Failed to remove channels from task", error);
@@ -489,7 +588,22 @@ export const taskRouter = router({
       try {
         // Verify ownership
         const task = await taskRepo.getTaskByUuid(input.taskUuid);
-        if (!task || task.userId !== input.userId) {
+        if (!task) {
+          logger.warn("Task not found for toggleChannel", {
+            taskUuid: input.taskUuid,
+            userId: input.userId,
+          });
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Task not found",
+          });
+        }
+        if (task.userId !== input.userId) {
+          logger.warn("User does not have access to task for toggleChannel", {
+            taskUuid: input.taskUuid,
+            requestUserId: input.userId,
+            taskOwnerId: task.userId,
+          });
           throw new TRPCError({
             code: "FORBIDDEN",
             message: "You do not have access to this task",
@@ -514,7 +628,10 @@ export const taskRouter = router({
             } for task`,
         };
       } catch (error) {
-        if (error instanceof TRPCError && error.code === "FORBIDDEN") {
+        if (
+          error instanceof TRPCError &&
+          (error.code === "FORBIDDEN" || error.code === "NOT_FOUND")
+        ) {
           throw error;
         }
         logger.error("Failed to toggle task channel", error);
@@ -561,6 +678,10 @@ export const taskRouter = router({
         // Verify task ownership
         const task = await taskRepo.getTaskByUuid(input.taskUuid);
         if (!task) {
+          logger.warn("Task not found for updateSingleField", {
+            taskUuid: input.taskUuid,
+            userId: input.userId,
+          });
           throw new TRPCError({
             code: "NOT_FOUND",
             message: "Task not found",
@@ -568,6 +689,14 @@ export const taskRouter = router({
         }
 
         if (task.userId !== input.userId) {
+          logger.warn(
+            "User does not have access to task for updateSingleField",
+            {
+              taskUuid: input.taskUuid,
+              requestUserId: input.userId,
+              taskOwnerId: task.userId,
+            }
+          );
           throw new TRPCError({
             code: "FORBIDDEN",
             message: "You do not have access to this task",
@@ -678,6 +807,10 @@ export const taskRouter = router({
         const task = await taskRepo.getTaskByUuid(input.taskUuid);
 
         if (!task) {
+          logger.warn("Template not found for confirmTemplate", {
+            taskUuid: input.taskUuid,
+            userId: input.userId,
+          });
           throw new TRPCError({
             code: "NOT_FOUND",
             message: "Template not found",
@@ -685,6 +818,14 @@ export const taskRouter = router({
         }
 
         if (task.userId !== input.userId) {
+          logger.warn(
+            "User does not have access to template for confirmTemplate",
+            {
+              taskUuid: input.taskUuid,
+              requestUserId: input.userId,
+              taskOwnerId: task.userId,
+            }
+          );
           throw new TRPCError({
             code: "FORBIDDEN",
             message: "You do not have access to this template",
@@ -692,6 +833,10 @@ export const taskRouter = router({
         }
 
         if (!task.isTemplate) {
+          logger.warn("Task is already confirmed", {
+            taskUuid: input.taskUuid,
+            userId: input.userId,
+          });
           throw new TRPCError({
             code: "BAD_REQUEST",
             message: "This task is already confirmed",
