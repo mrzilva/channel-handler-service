@@ -203,10 +203,29 @@ class AccountManager {
     try {
       // Extract channel ID and message ID
       const peerId = message.peerId;
-      if (!peerId) return;
+      if (!peerId) {
+        logger.debug("Message received but no peerId", { accountId, accountName });
+        return;
+      }
 
       const channelId = this.extractChannelId(peerId);
-      if (!channelId) return;
+      if (!channelId) {
+        logger.debug("Message received but not from channel", {
+          accountId,
+          accountName,
+          peerType: peerId.className
+        });
+        return;
+      }
+
+      // Log ALL channel messages for debugging (temp: using info level)
+      logger.info("Channel message received", {
+        accountId,
+        accountName,
+        channelId,
+        messageId: message.id,
+        hasText: !!message.message,
+      });
 
       const messageId = message.id;
 
