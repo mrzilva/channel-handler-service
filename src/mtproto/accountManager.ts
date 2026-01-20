@@ -81,8 +81,10 @@ class AccountManager {
         await this.initializeAccount(account);
       }
 
-      // Sync channels for all accounts
-      await this.syncChannelsForAllAccounts();
+      // Sync channels for all accounts (non-blocking - runs in background)
+      this.syncChannelsForAllAccounts().catch((error) => {
+        logger.error("Background channel sync failed", { error });
+      });
 
       logger.info("Account manager initialization complete", {
         totalAccounts: this.clients.size,
