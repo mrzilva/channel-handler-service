@@ -8,6 +8,7 @@ import { channelStore } from "../services/channelStore";
 import { parseTokenAddress } from "../services/tokenParser";
 import { executeBuy } from "../services/buyExecutor";
 import { taskRepo } from "../database/repositories/taskRepo";
+import { updateChannelStats } from "../database/repositories/executionRepo";
 import logger from "../utils/logger";
 
 class MessageHandler {
@@ -62,6 +63,10 @@ class MessageHandler {
       });
 
       if (!parseResult.address) {
+        // Update channel stats (non-blocking - message processed, no token)
+        updateChannelStats(channelId, 1, 0, 0, 0).catch((err) => {
+          logger.error("Failed to update channel stats", { channelId, error: err });
+        });
         return;
       }
 
@@ -115,6 +120,11 @@ class MessageHandler {
             error: result.reason,
           });
         }
+      });
+
+      // Update channel stats (non-blocking - message processed + token detected)
+      updateChannelStats(channelId, 1, 1, 0, 0).catch((err) => {
+        logger.error("Failed to update channel stats", { channelId, error: err });
       });
     } catch (error) {
       logger.error("Message processing failed", error);

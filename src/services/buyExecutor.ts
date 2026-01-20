@@ -172,6 +172,11 @@ export async function executeBuy(
         transactionId: buyResult.transactionId,
       });
 
+      // Update channel stats (non-blocking - successful buy)
+      executionRepo.updateChannelStats(channelId, 0, 0, 1, 0).catch((err) => {
+        logger.error("Failed to update channel stats", { channelId, error: err });
+      });
+
       return {
         success: true,
         transactionId: buyResult.transactionId,
@@ -227,6 +232,11 @@ export async function executeBuy(
         errorCode,
         actionTaken: actionConfig?.action || "log_only",
         userId,
+      });
+
+      // Update channel stats (non-blocking - failed buy)
+      executionRepo.updateChannelStats(channelId, 0, 0, 0, 1).catch((err) => {
+        logger.error("Failed to update channel stats", { channelId, error: err });
       });
 
       return {

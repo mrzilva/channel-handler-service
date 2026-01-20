@@ -281,6 +281,7 @@ export async function countSuccessfulBuys(
  */
 export async function updateChannelStats(
   channelId: string,
+  messagesProcessed: number,
   tokensDetected: number,
   successfulBuys: number,
   failedBuys: number
@@ -290,16 +291,17 @@ export async function updateChannelStats(
 
     const sql = `
       INSERT INTO channel_stats (
-        channel_id, tokens_detected, successful_buys, failed_buys, last_message_at
-      ) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+        channel_id, messages_processed, tokens_detected, successful_buys, failed_buys, last_message_at
+      ) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
       ON CONFLICT(channel_id) DO UPDATE SET
+        messages_processed = messages_processed + excluded.messages_processed,
         tokens_detected = tokens_detected + excluded.tokens_detected,
         successful_buys = successful_buys + excluded.successful_buys,
         failed_buys = failed_buys + excluded.failed_buys,
         last_message_at = excluded.last_message_at
     `;
 
-    db.run(sql, [channelId, tokensDetected, successfulBuys, failedBuys], (err) => {
+    db.run(sql, [channelId, messagesProcessed, tokensDetected, successfulBuys, failedBuys], (err) => {
       if (err) {
         logger.error('Failed to update channel stats', err);
         reject(err);
