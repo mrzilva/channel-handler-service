@@ -5,7 +5,7 @@
  */
 
 import { MTProtoClient } from "./client";
-import { Api } from "telegram";
+import { Api } from "teleproto";
 import * as accountRepo from "../database/repositories/accountRepo";
 import { isPermanentJoinError, getChannelPermanentError } from "../database/repositories/accountRepo";
 import { channelStore } from "../services/channelStore";

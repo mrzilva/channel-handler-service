@@ -3,9 +3,9 @@
  * Main Telegram client for channel monitoring
  */
 
-import { TelegramClient, Api } from 'telegram';
-import { StringSession } from 'telegram/sessions';
-import { NewMessage, NewMessageEvent } from 'telegram/events';
+import { TelegramClient, Api } from 'teleproto';
+import { StringSession } from 'teleproto/sessions';
+import { NewMessage, NewMessageEvent } from 'teleproto/events';
 import { sessionManager } from './sessionManager';
 import { messageHandler } from './messageHandler';
 import { channelStore } from '../services/channelStore';

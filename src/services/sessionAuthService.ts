@@ -3,8 +3,8 @@
  * Manages two-step Telegram authentication flow for account creation
  */
 
-import { TelegramClient } from 'telegram';
-import { StringSession } from 'telegram/sessions';
+import { TelegramClient } from 'teleproto';
+import { StringSession } from 'teleproto/sessions';
 import logger from '../utils/logger';
 
 // Store pending authentication sessions in memory
@@ -139,7 +139,7 @@ class SessionAuthService {
       // Sign in with code
       try {
         await pending.client.invoke(
-          new (await import('telegram/tl')).Api.auth.SignIn({
+          new (await import('teleproto/tl')).Api.auth.SignIn({
             phoneNumber: pending.phoneNumber,
             phoneCodeHash: pending.phoneCodeHash,
             phoneCode: code,
@@ -154,15 +154,15 @@ class SessionAuthService {
 
           // Get password SRP params
           const passwordSrpResult = await pending.client.invoke(
-            new (await import('telegram/tl')).Api.account.GetPassword()
+            new (await import('teleproto/tl')).Api.account.GetPassword()
           );
 
           // Check password with SRP
-          const { computeCheck } = await import('telegram/Password');
+          const { computeCheck } = await import('teleproto/Password');
           const passwordCheck = await computeCheck(passwordSrpResult, password);
 
           await pending.client.invoke(
-            new (await import('telegram/tl')).Api.auth.CheckPassword({
+            new (await import('teleproto/tl')).Api.auth.CheckPassword({
               password: passwordCheck
             })
           );

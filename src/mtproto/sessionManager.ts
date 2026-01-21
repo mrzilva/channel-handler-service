@@ -3,7 +3,7 @@
  * Handles Telegram session persistence and management
  */
 
-import { StringSession } from 'telegram/sessions';
+import { StringSession } from 'teleproto/sessions';
 import fs from 'fs/promises';
 import path from 'path';
 import logger from '../utils/logger';

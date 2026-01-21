@@ -3,7 +3,7 @@
  * Processes messages from Telegram channels
  */
 
-import { Api } from "telegram";
+import { Api } from "teleproto";
 import { channelStore } from "../services/channelStore";
 import { parseTokenAddress } from "../services/tokenParser";
 import { executeBuy } from "../services/buyExecutor";

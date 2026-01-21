@@ -3,7 +3,7 @@
  * Type definitions for Telegram MTProto client
  */
 
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 
 export type MTProtoConfig = {
   apiId: number;
