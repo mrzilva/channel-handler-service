@@ -400,10 +400,74 @@ class MTProtoClient {
   }
 
   /**
-   * Check if connected
+   * Check if connected (cached state - may not be accurate)
    */
   isConnected(): boolean {
     return this.client?.connected || false;
+  }
+
+  /**
+   * Verify connection by making a lightweight API call
+   * Returns true if connection is actually alive
+   */
+  async verifyConnection(): Promise<boolean> {
+    if (!this.client) return false;
+
+    try {
+      // Use getMe() as a lightweight ping - if this fails, connection is dead
+      await this.client.getMe();
+      return true;
+    } catch (error) {
+      logger.warn('Connection verification failed', {
+        accountId: this.accountId,
+        accountName: this.accountName,
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+      return false;
+    }
+  }
+
+  /**
+   * Reconnect the client
+   */
+  async reconnect(): Promise<boolean> {
+    if (!this.config) {
+      logger.error('Cannot reconnect: no config available');
+      return false;
+    }
+
+    try {
+      logger.info('Attempting to reconnect', {
+        accountId: this.accountId,
+        accountName: this.accountName
+      });
+
+      // Disconnect if connected
+      if (this.client) {
+        try {
+          await this.client.disconnect();
+        } catch {
+          // Ignore disconnect errors
+        }
+      }
+
+      // Reinitialize
+      await this.initialize(this.config);
+
+      logger.info('Reconnection successful', {
+        accountId: this.accountId,
+        accountName: this.accountName
+      });
+
+      return true;
+    } catch (error) {
+      logger.error('Reconnection failed', {
+        accountId: this.accountId,
+        accountName: this.accountName,
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+      return false;
+    }
   }
 
   /**

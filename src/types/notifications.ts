@@ -19,3 +19,16 @@ export type UserNotification = {
   };
   timestamp: number; // Unix timestamp ms
 };
+
+// Admin notification types
+export type AdminNotificationType = 'account_disconnected' | 'account_reconnect_failed' | 'health_check_failed';
+
+export type AdminNotification = {
+  type: AdminNotificationType;
+  accountId: number;
+  accountName: string;
+  message: string;
+  error?: string;
+  metadata?: Record<string, unknown>;
+  timestamp: number; // Unix timestamp ms
+};

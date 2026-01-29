@@ -522,5 +522,71 @@ export const accountRouter = router({
           message: 'Failed to get account statuses'
         });
       }
+    }),
+
+  /**
+   * Verify if account connection is actually alive (makes API call)
+   */
+  verifyConnection: protectedProcedure
+    .input(z.object({
+      userId: z.string().min(1),
+      accountId: z.number()
+    }))
+    .query(async ({ input }) => {
+      // Admin check
+      if (!isAdmin(input.userId)) {
+        throw new TRPCError({
+          code: 'FORBIDDEN',
+          message: 'Admin permission required'
+        });
+      }
+
+      try {
+        const isAlive = await accountManager.verifyAccountConnection(input.accountId);
+        return {
+          success: true,
+          accountId: input.accountId,
+          isAlive
+        };
+      } catch (error) {
+        logger.error('Failed to verify account connection', { error, accountId: input.accountId });
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Failed to verify account connection'
+        });
+      }
+    }),
+
+  /**
+   * Reconnect a specific account
+   */
+  reconnect: protectedProcedure
+    .input(z.object({
+      userId: z.string().min(1),
+      accountId: z.number()
+    }))
+    .mutation(async ({ input }) => {
+      // Admin check
+      if (!isAdmin(input.userId)) {
+        throw new TRPCError({
+          code: 'FORBIDDEN',
+          message: 'Admin permission required'
+        });
+      }
+
+      try {
+        const success = await accountManager.reconnectAccount(input.accountId);
+        return {
+          success,
+          accountId: input.accountId,
+          message: success ? 'Account reconnected successfully' : 'Failed to reconnect account'
+        };
+      } catch (error) {
+        logger.error('Failed to reconnect account', { error, accountId: input.accountId });
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Failed to reconnect account'
+        });
+      }
     })
 });

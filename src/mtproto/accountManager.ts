@@ -10,6 +10,7 @@ import * as accountRepo from "../database/repositories/accountRepo";
 import { isPermanentJoinError, getChannelPermanentError } from "../database/repositories/accountRepo";
 import { channelStore } from "../services/channelStore";
 import { messageDeduplicator } from "../services/messageDeduplicator";
+import { adminNotifier } from "../services/adminNotifier";
 import { TelegramAccount } from "../types/interfaces";
 import logger from "../utils/logger";
 
@@ -18,6 +19,8 @@ type ClientInstance = {
   client: MTProtoClient;
   reconnectAttempts: number;
   reconnecting: boolean;
+  lastMessageAt: number; // Timestamp of last message received
+  healthCheckFailed: boolean; // If true, skip auto-reconnect
 };
 
 /**
@@ -55,6 +58,9 @@ class AccountManager {
   private maxReconnectAttempts = 10;
   private baseReconnectDelay = 5000; // 5 seconds
   private joinTimeoutMs = 30000; // 30 seconds timeout for join operations
+  private healthCheckIntervalMs = 5 * 60 * 1000; // 5 minutes
+  private healthCheckThresholdMs = 60 * 60 * 1000; // 1 hour - no messages threshold
+  private healthCheckTimer?: NodeJS.Timeout;
 
   /**
    * Initialize account manager with all active accounts
@@ -85,6 +91,9 @@ class AccountManager {
       this.syncChannelsForAllAccounts().catch((error) => {
         logger.error("Background channel sync failed", { error });
       });
+
+      // Start health check monitor
+      this.startHealthCheck();
 
       logger.info("Account manager initialization complete", {
         totalAccounts: this.clients.size,
@@ -167,6 +176,8 @@ class AccountManager {
         client,
         reconnectAttempts: 0,
         reconnecting: false,
+        lastMessageAt: Date.now(),
+        healthCheckFailed: false,
       });
 
       // Update connection status in database
@@ -216,6 +227,12 @@ class AccountManager {
           peerType: peerId.className
         });
         return;
+      }
+
+      // Update last message timestamp for health check
+      const instance = this.clients.get(accountId);
+      if (instance) {
+        instance.lastMessageAt = Date.now();
       }
 
       // Log ALL channel messages for debugging (temp: using info level)
@@ -488,7 +505,46 @@ class AccountManager {
   }
 
   /**
+   * Verify if an account's connection is actually alive
+   */
+  async verifyAccountConnection(accountId: number): Promise<boolean> {
+    const instance = this.clients.get(accountId);
+    if (!instance) return false;
+
+    return instance.client.verifyConnection();
+  }
+
+  /**
+   * Reconnect a specific account
+   */
+  async reconnectAccount(accountId: number): Promise<boolean> {
+    const instance = this.clients.get(accountId);
+    if (!instance) {
+      logger.error("Cannot reconnect: account not found", { accountId });
+      return false;
+    }
+
+    const { account, client } = instance;
+
+    logger.info(`Reconnecting account ${account.accountName}`, { accountId });
+
+    const success = await client.reconnect();
+
+    if (success) {
+      instance.reconnectAttempts = 0;
+      await accountRepo.updateConnectionStatus(accountId, true);
+      logger.info(`Account ${account.accountName} reconnected successfully`, { accountId });
+    } else {
+      await accountRepo.updateConnectionStatus(accountId, false, "Reconnection failed");
+      logger.error(`Failed to reconnect account ${account.accountName}`, { accountId });
+    }
+
+    return success;
+  }
+
+  /**
    * Join a channel using any available connected account
+   * Tries multiple accounts if one fails (with connection verification)
    * Used by admin API when adding new channels
    * Returns the join result with channel info
    */
@@ -504,11 +560,9 @@ class AccountManager {
     error?: string;
     accountUsed?: string;
   }> {
-    // Find first connected account
+    // Get all accounts that report as connected
     const statuses = await this.getAccountsStatus();
-    const connectedAccounts = statuses.filter(
-      (a) => a.isConnected
-    );
+    const connectedAccounts = statuses.filter((a) => a.isConnected);
 
     if (connectedAccounts.length === 0) {
       return {
@@ -518,63 +572,81 @@ class AccountManager {
       };
     }
 
-    const accountId = connectedAccounts[0].accountId;
-    const instance = this.clients.get(accountId);
+    const errors: string[] = [];
 
-    if (!instance) {
-      return {
-        success: false,
-        channelId: "",
-        error: "Account instance not found",
-      };
-    }
+    // Try each account until one succeeds
+    for (const accountStatus of connectedAccounts) {
+      const accountId = accountStatus.accountId;
+      const instance = this.clients.get(accountId);
 
-    const { account, client } = instance;
+      if (!instance) continue;
 
-    try {
-      logger.info(`Joining channel via account ${account.accountName}`, {
-        accountId,
-        inviteLink,
-      });
+      const { account, client } = instance;
 
-      // Join channel using the client
-      const joinResult = await client.joinChannel(inviteLink);
-
-      if (joinResult.success && joinResult.channelId) {
-        // Update account_channels status
-        await accountRepo.updateAccountChannelStatus(
+      try {
+        logger.info(`Joining channel via account ${account.accountName}`, {
           accountId,
-          joinResult.channelId,
-          "joined"
-        );
-
-        logger.info(`Channel joined successfully via ${account.accountName}`, {
-          accountId,
-          channelId: joinResult.channelId,
+          inviteLink,
         });
+
+        // Join channel using the client
+        const joinResult = await client.joinChannel(inviteLink);
+
+        if (joinResult.success && joinResult.channelId) {
+          // Update account_channels status
+          await accountRepo.updateAccountChannelStatus(
+            accountId,
+            joinResult.channelId,
+            "joined"
+          );
+
+          logger.info(`Channel joined successfully via ${account.accountName}`, {
+            accountId,
+            channelId: joinResult.channelId,
+          });
+
+          return {
+            ...joinResult,
+            accountUsed: account.accountName,
+          };
+        }
+
+        // Join returned success=false (e.g., user already participant)
+        if (joinResult.channelId) {
+          return {
+            ...joinResult,
+            accountUsed: account.accountName,
+          };
+        }
+
+        errors.push(`${account.accountName}: ${joinResult.error || "Unknown error"}`);
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : "Unknown error";
+
+        logger.warn(`Failed to join channel via ${account.accountName}, trying next account`, {
+          accountId,
+          inviteLink,
+          error: errorMessage,
+        });
+
+        errors.push(`${account.accountName}: ${errorMessage}`);
+
+        // If disconnected error, mark for reconnection but continue to next account
+        if (errorMessage.includes("disconnected")) {
+          await accountRepo.updateConnectionStatus(accountId, false, errorMessage);
+        }
+
+        // Continue to next account
+        continue;
       }
-
-      return {
-        ...joinResult,
-        accountUsed: account.accountName,
-      };
-    } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : "Unknown error";
-
-      logger.error(`Failed to join channel via ${account.accountName}`, {
-        accountId,
-        inviteLink,
-        error: errorMessage,
-      });
-
-      return {
-        success: false,
-        channelId: "",
-        error: errorMessage,
-        accountUsed: account.accountName,
-      };
     }
+
+    // All accounts failed
+    return {
+      success: false,
+      channelId: "",
+      error: `All accounts failed: ${errors.join("; ")}`,
+    };
   }
 
   /**
@@ -847,6 +919,9 @@ class AccountManager {
   async shutdown(): Promise<void> {
     logger.info("Shutting down account manager...");
 
+    // Stop health check
+    this.stopHealthCheck();
+
     const promises = Array.from(this.clients.entries()).map(
       async ([accountId, instance]) => {
         try {
@@ -875,6 +950,150 @@ class AccountManager {
     this.clients.clear();
 
     logger.info("Account manager shutdown complete");
+  }
+
+  /**
+   * Start periodic health check
+   */
+  startHealthCheck(): void {
+    if (this.healthCheckTimer) {
+      return; // Already running
+    }
+
+    logger.info("Starting health check monitor", {
+      intervalMinutes: this.healthCheckIntervalMs / 60000,
+      thresholdMinutes: this.healthCheckThresholdMs / 60000,
+    });
+
+    this.healthCheckTimer = setInterval(() => {
+      this.runHealthCheck().catch((error) => {
+        logger.error("Health check error", { error });
+      });
+    }, this.healthCheckIntervalMs);
+  }
+
+  /**
+   * Stop periodic health check
+   */
+  stopHealthCheck(): void {
+    if (this.healthCheckTimer) {
+      clearInterval(this.healthCheckTimer);
+      this.healthCheckTimer = undefined;
+      logger.info("Health check monitor stopped");
+    }
+  }
+
+  /**
+   * Run health check on all accounts
+   * Checks if messages received in last hour, verifies connection, attempts reconnect
+   */
+  private async runHealthCheck(): Promise<void> {
+    const now = Date.now();
+
+    for (const [accountId, instance] of this.clients) {
+      const { account, lastMessageAt, healthCheckFailed } = instance;
+
+      // Skip accounts that already failed health check (manual intervention needed)
+      if (healthCheckFailed) {
+        continue;
+      }
+
+      const minutesSinceLastMessage = Math.round((now - lastMessageAt) / 60000);
+
+      // Check if no messages received within threshold
+      if (now - lastMessageAt > this.healthCheckThresholdMs) {
+        logger.warn("Health check: no messages received", {
+          accountId,
+          accountName: account.accountName,
+          minutesSinceLastMessage,
+        });
+
+        // Verify connection
+        const isAlive = await this.verifyAccountConnection(accountId);
+
+        if (!isAlive) {
+          logger.warn("Health check: connection dead, attempting reconnect", {
+            accountId,
+            accountName: account.accountName,
+          });
+
+          // Notify admin about health check failure
+          await adminNotifier.notifyHealthCheckFailed(
+            accountId,
+            account.accountName,
+            minutesSinceLastMessage
+          );
+
+          // Attempt reconnect
+          const reconnected = await this.reconnectAccount(accountId);
+
+          if (reconnected) {
+            // Reset last message time on successful reconnect
+            instance.lastMessageAt = Date.now();
+            await adminNotifier.notifyReconnectSuccess(accountId, account.accountName);
+            logger.info("Health check: reconnect successful", {
+              accountId,
+              accountName: account.accountName,
+            });
+          } else {
+            // Mark as failed - don't try auto-reconnect again
+            instance.healthCheckFailed = true;
+            await adminNotifier.notifyReconnectFailed(
+              accountId,
+              account.accountName,
+              "Auto-reconnect failed after health check"
+            );
+            logger.error("Health check: reconnect failed, disabling auto-reconnect", {
+              accountId,
+              accountName: account.accountName,
+            });
+          }
+        } else {
+          // Connection is alive but no messages - could be normal if channels are quiet
+          logger.debug("Health check: connection alive but no messages", {
+            accountId,
+            accountName: account.accountName,
+            minutesSinceLastMessage,
+          });
+        }
+      }
+    }
+  }
+
+  /**
+   * Reset health check failed status for an account (for manual recovery)
+   */
+  resetHealthCheckStatus(accountId: number): boolean {
+    const instance = this.clients.get(accountId);
+    if (!instance) return false;
+
+    instance.healthCheckFailed = false;
+    instance.lastMessageAt = Date.now();
+    logger.info("Health check status reset", {
+      accountId,
+      accountName: instance.account.accountName,
+    });
+    return true;
+  }
+
+  /**
+   * Get health status for all accounts
+   */
+  getHealthStatus(): Array<{
+    accountId: number;
+    accountName: string;
+    lastMessageAt: number;
+    minutesSinceLastMessage: number;
+    healthCheckFailed: boolean;
+  }> {
+    const now = Date.now();
+    return Array.from(this.clients.values()).map((instance) => ({
+      accountId: instance.account.id,
+      accountName: instance.account.accountName,
+      lastMessageAt: instance.lastMessageAt,
+      minutesSinceLastMessage: Math.round((now - instance.lastMessageAt) / 60000),
+      healthCheckFailed: instance.healthCheckFailed,
+    }));
   }
 
   /**

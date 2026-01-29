@@ -39,6 +39,11 @@ interface EnvConfig {
   // Redis (optional - notifications disabled if not set)
   redisUrl?: string;
   redisNotificationChannel: string;
+
+  // Admin notification via Telegram bot (optional)
+  adminNotifyBot?: string;
+  adminNotifyChatId?: string;
+  adminNotifyThreadId?: string;
 }
 
 /**
@@ -138,7 +143,12 @@ function loadConfig(): EnvConfig {
 
     // Redis - optional, notifications disabled if not set
     redisUrl: process.env.REDIS_URL,
-    redisNotificationChannel: process.env.REDIS_NOTIFICATION_CHANNEL || 'notifications:user'
+    redisNotificationChannel: process.env.REDIS_NOTIFICATION_CHANNEL || 'notifications:user',
+
+    // Admin notification via Telegram bot - optional
+    adminNotifyBot: process.env.ADMIN_NOTIFY_BOT,
+    adminNotifyChatId: process.env.ADMIN_NOTIFY_CHAT_ID,
+    adminNotifyThreadId: process.env.ADMIN_NOTIFY_THREAD_ID,
   };
 }
 
