@@ -1,83 +1,78 @@
 /**
  * Session Manager
  * Handles Telegram session persistence and management
+ * Sessions are stored in sessions/ directory with format: tl_{accountId}.session
  */
 
 import { StringSession } from 'teleproto/sessions';
 import fs from 'fs/promises';
 import path from 'path';
-import logger from '../utils/logger';
+import { ts } from '../utils/timestamp';
 
-class SessionManager {
-  private sessionFile: string;
+const SESSIONS_DIR = path.join(process.cwd(), 'sessions');
 
-  constructor(sessionFile?: string) {
-    this.sessionFile = sessionFile || path.join(process.cwd(), 'session.txt');
-  }
+/**
+ * Get session file path for an account
+ */
+function getSessionPath(accountId: string): string {
+  return path.join(SESSIONS_DIR, `tl_${accountId}.session`);
+}
 
-  /**
-   * Load session from file
-   */
-  async loadSession(): Promise<string> {
-    try {
-      const sessionString = await fs.readFile(this.sessionFile, 'utf-8');
-      logger.info('Loaded existing Telegram session from file');
-      return sessionString.trim();
-    } catch (error: any) {
-      if (error.code === 'ENOENT') {
-        logger.info('No existing session file found');
-        return '';
-      }
-      logger.error('Failed to load session from file', error);
+/**
+ * Load session from file for a specific account
+ */
+export async function loadSession(accountId: string): Promise<string> {
+  const sessionPath = getSessionPath(accountId);
+
+  try {
+    const sessionString = await fs.readFile(sessionPath, 'utf-8');
+    console.log(`[${ts()}] Loaded session for account ${accountId}`);
+    return sessionString.trim();
+  } catch (error: any) {
+    if (error.code === 'ENOENT') {
+      console.log(`[${ts()}] No session file found for account ${accountId}`);
       return '';
     }
-  }
-
-  /**
-   * Save session to file
-   */
-  async saveSession(sessionString: string): Promise<void> {
-    try {
-      await fs.writeFile(this.sessionFile, sessionString, 'utf-8');
-      logger.info(`Session saved to ${this.sessionFile}`);
-    } catch (error) {
-      logger.error('Failed to save session to file', error);
-      throw error;
-    }
-  }
-
-  /**
-   * Clear stored session
-   */
-  async clearSession(): Promise<void> {
-    try {
-      await fs.unlink(this.sessionFile);
-      logger.info('Session file deleted');
-    } catch (error: any) {
-      if (error.code !== 'ENOENT') {
-        logger.error('Failed to delete session file', error);
-      }
-    }
-  }
-
-  /**
-   * Check if session file exists
-   */
-  async sessionExists(): Promise<boolean> {
-    try {
-      await fs.access(this.sessionFile);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  /**
-   * Create StringSession instance
-   */
-  createStringSession(sessionString?: string): StringSession {
-    return new StringSession(sessionString || '');
+    console.error(`[${ts()}] Failed to load session for ${accountId}:`, error);
+    return '';
   }
 }
 
-export const sessionManager = new SessionManager();
+/**
+ * Save session to file for a specific account
+ */
+export async function saveSession(accountId: string, sessionString: string): Promise<void> {
+  const sessionPath = getSessionPath(accountId);
+
+  try {
+    // Ensure sessions directory exists
+    await fs.mkdir(SESSIONS_DIR, { recursive: true });
+
+    await fs.writeFile(sessionPath, sessionString, 'utf-8');
+    console.log(`[${ts()}] Session saved for ${accountId} to ${sessionPath}`);
+  } catch (error) {
+    console.error(`[${ts()}] Failed to save session for ${accountId}:`, error);
+    throw error;
+  }
+}
+
+/**
+ * Check if session file exists for an account
+ */
+export async function sessionExists(accountId: string): Promise<boolean> {
+  const sessionPath = getSessionPath(accountId);
+
+  try {
+    await fs.access(sessionPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Create StringSession instance
+ */
+export function createStringSession(sessionString?: string): StringSession {
+  return new StringSession(sessionString || '');
+}

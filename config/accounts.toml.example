@@ -1,0 +1,27 @@
+# Telegram Account Configuration
+# Copy this file to accounts.toml and fill in your credentials
+#
+# To get API credentials:
+# 1. Go to https://my.telegram.org/apps
+# 2. Login with your phone number
+# 3. Create a new application
+# 4. Copy api_id and api_hash
+
+[[accounts]]
+id = "main_account"
+phone = "+1234567890"
+api_id = 12345678
+api_hash = "your_api_hash_here"
+
+[[accounts]]
+id = "backup_account"
+phone = "+0987654321"
+api_id = 87654321
+api_hash = "another_api_hash_here"
+
+# Notes:
+# - id: Unique identifier for this account (used for session file naming)
+# - phone: Full phone number with country code (e.g., +1234567890)
+# - api_id: Telegram API ID (integer)
+# - api_hash: Telegram API hash (string)
+# - Session files will be stored as: sessions/tl_{id}.session

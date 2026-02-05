@@ -7,3 +7,11 @@ id_ed25519*
 *.log
 logs/
 *.sqlite*
+
+# Session files
+sessions/
+*.session
+
+# Configuration files (keep .example files)
+config/accounts.toml
+config/channels.toml

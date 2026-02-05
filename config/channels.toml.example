@@ -1,0 +1,24 @@
+# Monitored Channels Configuration
+# Copy this file to channels.toml and add your channel IDs
+#
+# To find channel ID:
+# 1. Forward a message from the channel to @userinfobot on Telegram
+# 2. Or use @getidsbot
+# 3. Channel IDs are negative numbers (e.g., -1001234567890)
+
+[[channels]]
+id = -1001234567890
+label = "Trading Signals"
+
+[[channels]]
+id = -1009876543210
+label = "Pump Channel"
+
+[[channels]]
+id = -1005555555555
+label = "News Channel"
+
+# Notes:
+# - id: Telegram channel ID (negative integer, usually starts with -100)
+# - label: Friendly name for logging (can be any string)
+# - Leave this file empty or omit it to run in debug mode (logs all messages)
